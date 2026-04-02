@@ -673,8 +673,9 @@ export class Dragging {
 const dragCopyModifier: keyof DragEvent = browser.mac ? "altKey" : "ctrlKey"
 
 function dragMoves(view: EditorView, event: DragEvent) {
-  let moves = view.someProp("dragCopies", test => !test(event))
-  return moves != null ? moves : !event[dragCopyModifier]
+  let copy: boolean | undefined
+  view.someProp("dragCopies", test => { copy = copy || test(event) })
+  return copy != null ? !copy : !event[dragCopyModifier]
 }
 
 handlers.dragstart = (view, _event) => {
