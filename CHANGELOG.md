@@ -1,3 +1,11 @@
+## 1.41.8 (2026-04-02)
+
+### Bug fixes
+
+Make the types reflect that mark and node views should render elements, not any DOM node.
+
+Fix a bug causing `dragCopies` to be ignored when it returned false.
+
 ## 1.41.7 (2026-03-18)
 
 ### Bug fixes
