@@ -19,6 +19,7 @@ const passiveHandlers: Record<string, boolean> = {touchstart: true, touchmove: t
 export class InputState {
   shiftKey = false
   mouseDown: MouseDown | null = null
+  tripleClickDrag: TripleClickDrag | null = null
   lastKeyCode: number | null = null
   lastKeyCodeTime = 0
   lastClick = {time: 0, x: 0, y: 0, type: "", button: 0}
@@ -67,6 +68,7 @@ function setSelectionOrigin(view: EditorView, origin: string) {
 
 export function destroyInput(view: EditorView) {
   view.domObserver.stop()
+  if (view.input.tripleClickDrag) view.input.tripleClickDrag.done()
   for (let type in view.input.eventHandlers)
     view.dom.removeEventListener(type, view.input.eventHandlers[type])
   clearTimeout(view.input.composingTimeout)
@@ -246,27 +248,29 @@ function handleTripleClick(view: EditorView, pos: number, inside: number, event:
 
 function defaultTripleClick(view: EditorView, inside: number, event: MouseEvent) {
   if (event.button != 0) return false
+  let selection = selectionForTripleClick(view, inside)
+  if (!selection) return false
+  updateSelection(view, selection, "pointer")
+  let startSelection = view.state.selection
+  if (selection instanceof TextSelection && startSelection instanceof TextSelection && startSelection.eq(selection))
+    view.input.tripleClickDrag = new TripleClickDrag(view, startSelection)
+  return true
+}
+
+function selectionForTripleClick(view: EditorView, inside: number): Selection | null {
   let doc = view.state.doc
-  if (inside == -1) {
-    if (doc.inlineContent) {
-      updateSelection(view, TextSelection.create(doc, 0, doc.content.size), "pointer")
-      return true
-    }
-    return false
-  }
+  if (inside == -1) return doc.inlineContent ? TextSelection.create(doc, 0, doc.content.size) : null
 
   let $pos = doc.resolve(inside)
   for (let i = $pos.depth + 1; i > 0; i--) {
     let node = i > $pos.depth ? $pos.nodeAfter! : $pos.node(i)
     let nodePos = $pos.before(i)
     if (node.inlineContent)
-      updateSelection(view, TextSelection.create(doc, nodePos + 1, nodePos + 1 + node.content.size), "pointer")
+      return TextSelection.create(doc, nodePos + 1, nodePos + 1 + node.content.size)
     else if (NodeSelection.isSelectable(node))
-      updateSelection(view, NodeSelection.create(doc, nodePos), "pointer")
-    else
-      continue
-    return true
+      return NodeSelection.create(doc, nodePos)
   }
+  return null
 }
 
 function forceDOMFlush(view: EditorView) {
@@ -287,6 +291,8 @@ handlers.mousedown = (view, _event) => {
   }
   view.input.lastClick = {time: now, x: event.clientX, y: event.clientY, type, button: event.button}
 
+  if (view.input.tripleClickDrag) view.input.tripleClickDrag.done()
+
   let pos = view.posAtCoords(eventCoords(event))
   if (!pos) return
 
@@ -297,6 +303,45 @@ handlers.mousedown = (view, _event) => {
     event.preventDefault()
   } else {
     setSelectionOrigin(view, "pointer")
+  }
+}
+
+class TripleClickDrag {
+  startDoc: Node
+
+  constructor(readonly view: EditorView, readonly startSelection: TextSelection) {
+    this.startDoc = view.state.doc
+    view.root.addEventListener("mouseup", this.up = this.up.bind(this) as any)
+    view.root.addEventListener("mousemove", this.move = this.move.bind(this) as any)
+  }
+
+  done() {
+    this.view.root.removeEventListener("mouseup", this.up as any)
+    this.view.root.removeEventListener("mousemove", this.move as any)
+    if (this.view.input.tripleClickDrag == this) this.view.input.tripleClickDrag = null
+  }
+
+  up() {
+    this.done()
+  }
+
+  move(event: MouseEvent) {
+    if (event.buttons == 0 || this.view.isDestroyed || this.view.state.doc != this.startDoc) {
+      this.done()
+      return
+    }
+    event.preventDefault()
+    setSelectionOrigin(this.view, "pointer")
+
+    let pos = this.view.posAtCoords(eventCoords(event))
+    if (!pos) return
+    let target = selectionForTripleClick(this.view, pos.inside)
+    if (!(target instanceof TextSelection)) return
+
+    let {doc} = this.view.state, start = this.startSelection
+    let anchor = target.from < start.from ? start.to : start.from
+    let head = target.from < start.from ? target.from : target.to
+    updateSelection(this.view, TextSelection.create(doc, anchor, head), "pointer")
   }
 }
 
