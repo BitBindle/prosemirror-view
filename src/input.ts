@@ -19,7 +19,6 @@ const passiveHandlers: Record<string, boolean> = {touchstart: true, touchmove: t
 export class InputState {
   shiftKey = false
   mouseDown: MouseDown | null = null
-  tripleClickDrag: TripleClickDrag | null = null
   lastKeyCode: number | null = null
   lastKeyCodeTime = 0
   lastClick = {time: 0, x: 0, y: 0, type: "", button: 0}
@@ -67,8 +66,8 @@ function setSelectionOrigin(view: EditorView, origin: string) {
 }
 
 export function destroyInput(view: EditorView) {
-  view.domObserver.stop()
   if (view.input.mouseDown) view.input.mouseDown.done()
+  view.domObserver.stop()
   for (let type in view.input.eventHandlers)
     view.dom.removeEventListener(type, view.input.eventHandlers[type])
   clearTimeout(view.input.composingTimeout)
@@ -248,7 +247,7 @@ function handleTripleClick(view: EditorView, pos: number, inside: number, event:
 
 function defaultTripleClick(view: EditorView, inside: number, event: MouseEvent) {
   if (event.button != 0) return false
-  let selection = selectionForTripleClick(view, inside, true), {doc} = view.state
+  let selection = selectionForTripleClick(view, inside, true), doc = view.state.doc
   if (!selection) return false
   updateSelection(view, selection, "pointer")
   if (selection instanceof TextSelection && doc.eq(view.state.doc))
@@ -383,8 +382,6 @@ class LeftMouseDown extends MouseDown {
       this.view.domObserver.start()
     }
 
-    view.root.addEventListener("mouseup", this.up = this.up.bind(this) as any)
-    view.root.addEventListener("mousemove", this.move = this.move.bind(this) as any)
     setSelectionOrigin(view, "pointer")
   }
 
@@ -396,8 +393,9 @@ class LeftMouseDown extends MouseDown {
       if (this.mightDrag.setUneditable) this.target.removeAttribute("contentEditable")
       this.view.domObserver.start()
     }
-    if (this.delayedSelectionSync) setTimeout(() => selectionToDOM(this.view))
-    this.view.input.mouseDown = null
+    if (this.delayedSelectionSync) setTimeout(() => {
+      if (!this.view.isDestroyed) selectionToDOM(this.view)
+    })
   }
 
   up(event: MouseEvent) {
@@ -463,8 +461,10 @@ class TripleClickDrag extends MouseDown {
   }
 
   move(event: MouseEvent) {
-    super.move(event)
-    if (event.buttons == 0 || !this.view.state.doc.eq(this.startDoc)) return
+    if (event.buttons == 0 || this.view.isDestroyed || !this.view.state.doc.eq(this.startDoc)) {
+      this.done()
+      return
+    }
 
     event.preventDefault()
     setSelectionOrigin(this.view, "pointer")

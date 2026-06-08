@@ -60,11 +60,13 @@ export function selectionToDOM(view: EditorView, force = false) {
 
   // Need to delay selection normalization during a native selection
   // drag on Chrome, or it will cause further dragging to glitch.
-  if (!force && browser.chrome && view.input.mouseDown && view.input.mouseDown.delaySelUpdate()) {
+  let mouseDown = view.input.mouseDown
+  if (!force && browser.chrome && mouseDown) {
     let domSel = view.domSelectionRange(), curSel = view.domObserver.currentSelection
     if (domSel.anchorNode && curSel.anchorNode &&
         isEquivalentPosition(domSel.anchorNode, domSel.anchorOffset,
-                             curSel.anchorNode, curSel.anchorOffset)) {
+                             curSel.anchorNode, curSel.anchorOffset) &&
+        mouseDown.delaySelUpdate()) {
       view.domObserver.setCurSelection()
       return
     }
