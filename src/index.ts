@@ -209,7 +209,7 @@ export class EditorView {
       // can cause a spurious DOM selection update, disrupting mouse
       // drag selection.
       if (forceSelUpdate ||
-          !(this.input.mouseDown && this.domObserver.currentSelection.eq(this.domSelectionRange()) &&
+          !(this.input.mouseDown?.delaySelUpdate() && this.domObserver.currentSelection.eq(this.domSelectionRange()) &&
             anchorInRightPlace(this))) {
         selectionToDOM(this, forceSelUpdate)
       } else {

@@ -68,7 +68,7 @@ function setSelectionOrigin(view: EditorView, origin: string) {
 
 export function destroyInput(view: EditorView) {
   view.domObserver.stop()
-  if (view.input.tripleClickDrag) view.input.tripleClickDrag.done()
+  if (view.input.mouseDown) view.input.mouseDown.done()
   for (let type in view.input.eventHandlers)
     view.dom.removeEventListener(type, view.input.eventHandlers[type])
   clearTimeout(view.input.composingTimeout)
@@ -248,16 +248,15 @@ function handleTripleClick(view: EditorView, pos: number, inside: number, event:
 
 function defaultTripleClick(view: EditorView, inside: number, event: MouseEvent) {
   if (event.button != 0) return false
-  let selection = selectionForTripleClick(view, inside)
+  let selection = selectionForTripleClick(view, inside, true), {doc} = view.state
   if (!selection) return false
   updateSelection(view, selection, "pointer")
-  let startSelection = view.state.selection
-  if (selection instanceof TextSelection && startSelection instanceof TextSelection && startSelection.eq(selection))
-    view.input.tripleClickDrag = new TripleClickDrag(view, startSelection)
+  if (selection instanceof TextSelection && doc.eq(view.state.doc))
+    view.input.mouseDown = new TripleClickDrag(view, selection)
   return true
 }
 
-function selectionForTripleClick(view: EditorView, inside: number): Selection | null {
+function selectionForTripleClick(view: EditorView, inside: number, selectNodes: boolean): Selection | null {
   let doc = view.state.doc
   if (inside == -1) return doc.inlineContent ? TextSelection.create(doc, 0, doc.content.size) : null
 
@@ -267,7 +266,7 @@ function selectionForTripleClick(view: EditorView, inside: number): Selection | 
     let nodePos = $pos.before(i)
     if (node.inlineContent)
       return TextSelection.create(doc, nodePos + 1, nodePos + 1 + node.content.size)
-    else if (NodeSelection.isSelectable(node))
+    else if (selectNodes && NodeSelection.isSelectable(node))
       return NodeSelection.create(doc, nodePos)
   }
   return null
@@ -291,14 +290,13 @@ handlers.mousedown = (view, _event) => {
   }
   view.input.lastClick = {time: now, x: event.clientX, y: event.clientY, type, button: event.button}
 
-  if (view.input.tripleClickDrag) view.input.tripleClickDrag.done()
+  if (view.input.mouseDown) view.input.mouseDown.done()
 
   let pos = view.posAtCoords(eventCoords(event))
   if (!pos) return
 
   if (type == "singleClick") {
-    if (view.input.mouseDown) view.input.mouseDown.done()
-    view.input.mouseDown = new MouseDown(view, pos, event, !!flushed)
+    view.input.mouseDown = new LeftMouseDown(view, pos, event, !!flushed)
   } else if ((type == "doubleClick" ? handleDoubleClick : handleTripleClick)(view, pos.pos, pos.inside, event)) {
     event.preventDefault()
   } else {
@@ -306,59 +304,46 @@ handlers.mousedown = (view, _event) => {
   }
 }
 
-class TripleClickDrag {
-  startDoc: Node
 
-  constructor(readonly view: EditorView, readonly startSelection: TextSelection) {
-    this.startDoc = view.state.doc
+abstract class MouseDown {
+  mightDrag: {node: Node, pos: number, addAttr: boolean, setUneditable: boolean} | null = null
+
+  constructor(readonly view: EditorView) {
     view.root.addEventListener("mouseup", this.up = this.up.bind(this) as any)
     view.root.addEventListener("mousemove", this.move = this.move.bind(this) as any)
+  }
+
+  up(event: MouseEvent) {
+    this.done()
+  }
+
+  move(event: MouseEvent) {
+    if (event.buttons == 0) this.done()
   }
 
   done() {
     this.view.root.removeEventListener("mouseup", this.up as any)
     this.view.root.removeEventListener("mousemove", this.move as any)
-    if (this.view.input.tripleClickDrag == this) this.view.input.tripleClickDrag = null
+    if (this.view.input.mouseDown == this) this.view.input.mouseDown = null
   }
 
-  up() {
-    this.done()
-  }
-
-  move(event: MouseEvent) {
-    if (event.buttons == 0 || this.view.isDestroyed || this.view.state.doc != this.startDoc) {
-      this.done()
-      return
-    }
-    event.preventDefault()
-    setSelectionOrigin(this.view, "pointer")
-
-    let pos = this.view.posAtCoords(eventCoords(event))
-    if (!pos) return
-    let target = selectionForTripleClick(this.view, pos.inside)
-    if (!(target instanceof TextSelection)) return
-
-    let {doc} = this.view.state, start = this.startSelection
-    let anchor = target.from < start.from ? start.to : start.from
-    let head = target.from < start.from ? target.from : target.to
-    updateSelection(this.view, TextSelection.create(doc, anchor, head), "pointer")
-  }
+  delaySelUpdate() { return false }
 }
 
-class MouseDown {
+class LeftMouseDown extends MouseDown {
   startDoc: Node
   selectNode: boolean
   allowDefault: boolean
   delayedSelectionSync = false
-  mightDrag: {node: Node, pos: number, addAttr: boolean, setUneditable: boolean} | null = null
   target: HTMLElement | null
 
   constructor(
-    readonly view: EditorView,
+    view: EditorView,
     readonly pos: {pos: number, inside: number},
     readonly event: MouseEvent,
     readonly flushed: boolean
   ) {
+    super(view)
     this.startDoc = view.state.doc
     this.selectNode = !!event[selectNodeModifier]
     this.allowDefault = event.shiftKey
@@ -404,8 +389,7 @@ class MouseDown {
   }
 
   done() {
-    this.view.root.removeEventListener("mouseup", this.up as any)
-    this.view.root.removeEventListener("mousemove", this.move as any)
+    super.done()
     if (this.mightDrag && this.target) {
       this.view.domObserver.stop()
       if (this.mightDrag.addAttr) this.target.removeAttribute("draggable")
@@ -454,13 +438,44 @@ class MouseDown {
   move(event: MouseEvent) {
     this.updateAllowDefault(event)
     setSelectionOrigin(this.view, "pointer")
-    if (event.buttons == 0) this.done()
+    super.move(event)
   }
 
   updateAllowDefault(event: MouseEvent) {
     if (!this.allowDefault && (Math.abs(this.event.x - event.clientX) > 4 ||
         Math.abs(this.event.y - event.clientY) > 4))
       this.allowDefault = true
+  }
+
+  delaySelUpdate() {
+    if (!this.allowDefault) return false
+    this.delayedSelectionSync = true
+    return true
+  }
+}
+
+class TripleClickDrag extends MouseDown {
+  startDoc: Node
+
+  constructor(view: EditorView, readonly startSelection: TextSelection) {
+    super(view)
+    this.startDoc = view.state.doc
+  }
+
+  move(event: MouseEvent) {
+    super.move(event)
+    if (event.buttons == 0 || !this.view.state.doc.eq(this.startDoc)) return
+
+    event.preventDefault()
+    setSelectionOrigin(this.view, "pointer")
+
+    let pos = this.view.posAtCoords(eventCoords(event))
+    let target = pos && selectionForTripleClick(this.view, pos.inside, false)
+    if (!target) return
+
+    let {doc} = this.view.state, start = this.startSelection
+    let [anchor, head] = target.from < start.from ? [start.to, target.from] : [start.from, target.to]
+    updateSelection(this.view, TextSelection.create(doc, anchor, head), "pointer")
   }
 }
 
