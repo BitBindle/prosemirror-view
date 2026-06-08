@@ -504,7 +504,7 @@ function inOrNearComposition(view: EditorView, event: Event) {
   // This guards against the case where compositionend is triggered without the keyboard
   // (e.g. character confirmation may be done with the mouse), and keydown is triggered
   // afterwards- we wouldn't want to ignore the keydown event in this case.
-  if (browser.safari && Math.abs(event.timeStamp - view.input.compositionEndedAt) < 500) {
+  if (browser.safari && Math.abs(Date.now() - view.input.compositionEndedAt) < 500) {
     view.input.compositionEndedAt = -2e8
     return true
   }
@@ -562,7 +562,7 @@ function selectionBeforeUneditable(view: EditorView) {
 editHandlers.compositionend = (view, event) => {
   if (view.composing) {
     view.input.composing = false
-    view.input.compositionEndedAt = event.timeStamp
+    view.input.compositionEndedAt = Date.now()
     view.input.compositionPendingChanges = view.domObserver.pendingRecords().length ? view.input.compositionID : 0
     view.input.compositionNode = null
     if (view.input.badSafariComposition) view.domObserver.forceFlush()
@@ -580,7 +580,7 @@ function scheduleComposeEnd(view: EditorView, delay: number) {
 export function clearComposition(view: EditorView) {
   if (view.composing) {
     view.input.composing = false
-    view.input.compositionEndedAt = timestampFromCustomEvent()
+    view.input.compositionEndedAt = Date.now()
   }
   while (view.input.compositionNodes.length > 0) view.input.compositionNodes.pop()!.markParentsDirty()
 }
@@ -602,12 +602,6 @@ export function findCompositionNode(view: EditorView) {
     }
   }
   return textBefore || textAfter
-}
-
-function timestampFromCustomEvent() {
-  let event = document.createEvent("Event")
-  event.initEvent("event", true, true)
-  return event.timeStamp
 }
 
 /// @internal
