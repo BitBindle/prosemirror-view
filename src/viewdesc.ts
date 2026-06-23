@@ -672,8 +672,6 @@ export class NodeViewDesc extends ViewDesc {
     dom: DOMNode,
     contentDOM: HTMLElement | null,
     readonly nodeDOM: DOMNode,
-    view: EditorView,
-    pos: number
   ) {
     super(parent, [], dom, contentDOM)
   }
@@ -715,11 +713,11 @@ export class NodeViewDesc extends ViewDesc {
 
     if (spec)
       return descObj = new CustomNodeViewDesc(parent, node, outerDeco, innerDeco, dom as HTMLElement, contentDOM || null,
-                                              nodeDOM as HTMLElement, spec, view, pos + 1)
+                                              nodeDOM as HTMLElement, spec)
     else if (node.isText)
-      return new TextViewDesc(parent, node, outerDeco, innerDeco, dom, nodeDOM, view)
+      return new TextViewDesc(parent, node, outerDeco, innerDeco, dom, nodeDOM)
     else
-      return new NodeViewDesc(parent, node, outerDeco, innerDeco, dom, contentDOM || null, nodeDOM, view, pos + 1)
+      return new NodeViewDesc(parent, node, outerDeco, innerDeco, dom, contentDOM || null, nodeDOM)
   }
 
   parseRule() {
@@ -906,15 +904,15 @@ export class NodeViewDesc extends ViewDesc {
 export function docViewDesc(doc: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
                             dom: HTMLElement, view: EditorView): NodeViewDesc {
   applyOuterDeco(dom, outerDeco, doc)
-  let docView = new NodeViewDesc(undefined, doc, outerDeco, innerDeco, dom, dom, dom, view, 0)
+  let docView = new NodeViewDesc(undefined, doc, outerDeco, innerDeco, dom, dom, dom)
   if (docView.contentDOM) docView.updateChildren(view, 0)
   return docView
 }
 
 class TextViewDesc extends NodeViewDesc {
   constructor(parent: ViewDesc | undefined, node: Node, outerDeco: readonly Decoration[],
-              innerDeco: DecorationSource, dom: DOMNode, nodeDOM: DOMNode, view: EditorView) {
-    super(parent, node, outerDeco, innerDeco, dom, null, nodeDOM, view, 0)
+              innerDeco: DecorationSource, dom: DOMNode, nodeDOM: DOMNode) {
+    super(parent, node, outerDeco, innerDeco, dom, null, nodeDOM)
   }
 
   parseRule() {
@@ -955,9 +953,9 @@ class TextViewDesc extends NodeViewDesc {
     return mutation.type != "characterData" && mutation.type != "selection"
   }
 
-  slice(from: number, to: number, view: EditorView) {
+  slice(from: number, to: number, _view?: EditorView) {
     let node = this.node.cut(from, to), dom = document.createTextNode(node.text!)
-    return new TextViewDesc(this.parent, node, this.outerDeco, this.innerDeco, dom, dom, view)
+    return new TextViewDesc(this.parent, node, this.outerDeco, this.innerDeco, dom, dom)
   }
 
   markDirty(from: number, to: number) {
@@ -985,9 +983,8 @@ class TrailingHackViewDesc extends ViewDesc {
 // customized.
 class CustomNodeViewDesc extends NodeViewDesc {
   constructor(parent: ViewDesc | undefined, node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
-              dom: HTMLElement, contentDOM: HTMLElement | null, nodeDOM: HTMLElement, readonly spec: NodeView,
-              view: EditorView, pos: number) {
-    super(parent, node, outerDeco, innerDeco, dom, contentDOM, nodeDOM, view, pos)
+              dom: HTMLElement, contentDOM: HTMLElement | null, nodeDOM: HTMLElement, readonly spec: NodeView) {
+    super(parent, node, outerDeco, innerDeco, dom, contentDOM, nodeDOM)
   }
 
   // A custom `update` method gets to decide whether the update goes
