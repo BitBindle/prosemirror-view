@@ -105,6 +105,13 @@ export interface MarkView {
   /// present, the `dom` property is used as the content DOM.
   contentDOM?: HTMLElement | null
 
+  /// When given, this is called when the view is updating itself. It
+  /// will be given a mark (of the same type as the current one). When it
+  /// returns true, the existing DOM is kept and reused (its content is
+  /// still managed by ProseMirror); when it returns false, the mark view
+  /// is rebuilt.
+  update?: (mark: Mark) => boolean
+
   /// Called when a [mutation](#view.ViewMutationRecord) happens within the
   /// view. Return false if the editor should re-read the selection or re-parse
   /// the range around the mutation, true if it can safely be ignored.
@@ -610,7 +617,7 @@ class CompositionViewDesc extends ViewDesc {
 // some cases they will be split more often than would appear
 // necessary.
 class MarkViewDesc extends ViewDesc {
-  constructor(parent: ViewDesc, readonly mark: Mark, dom: HTMLElement, contentDOM: HTMLElement, readonly spec: MarkView) {
+  constructor(parent: ViewDesc, public mark: Mark, dom: HTMLElement, contentDOM: HTMLElement, readonly spec: MarkView) {
     super(parent, [], dom, contentDOM)
   }
 
@@ -1216,6 +1223,19 @@ class ViewTreeUpdater {
       for (let i = this.index; i < scanTo; i++) {
         let next = this.top.children[i]
         if (next.matchesMark(marks[depth]) && !this.isLocked(next.dom)) { found = i; break }
+      }
+      // When nothing matches, try to update the mark view at this position
+      // in place, so a custom mark view can adapt to a changed mark without
+      // re-creating its DOM.
+      if (found < 0 && this.index < this.top.children.length) {
+        let cur = this.top.children[this.index]
+        if (cur instanceof MarkViewDesc && cur.dirty != NODE_DIRTY &&
+            cur.mark.type == marks[depth].type && cur.spec.update &&
+            !this.isLocked(cur.dom) && cur.spec.update(marks[depth])) {
+          cur.mark = marks[depth]
+          found = this.index
+          this.changed = true
+        }
       }
       if (found > -1) {
         if (found > this.index) {

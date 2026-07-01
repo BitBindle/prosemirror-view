@@ -1,5 +1,5 @@
 import ist from "ist"
-import { doc, p, strong } from "prosemirror-test-builder"
+import { a, doc, p, strong } from "prosemirror-test-builder"
 import { ViewMutationRecord } from "prosemirror-view"
 import { tempEditor, flush } from "./view.js"
 
@@ -64,5 +64,52 @@ describe("markViews prop", () => {
     view.dispatch(view.state.tr.delete(1, 3))
     ist(view.dom.textContent, "")
     ist(destroyed)
+  })
+
+  it("reuses the DOM and calls update when only a mark attr changes", () => {
+    let updates: string[] = []
+    let view = tempEditor({
+      doc: doc(p(a("foo"))),
+      markViews: {link(mark) {
+        let dom = document.createElement("span")
+        dom.setAttribute("data-href", mark.attrs.href)
+        return {
+          dom,
+          update: (next) => {
+            updates.push(next.attrs.href)
+            dom.setAttribute("data-href", next.attrs.href)
+            return true
+          }
+        }
+      }}
+    })
+    let span = view.dom.querySelector("span")!
+    let link = view.state.schema.marks.link
+    view.dispatch(view.state.tr.removeMark(1, 4, link).addMark(1, 4, link.create({ href: "bar" })))
+    // Ensure that the mark view was not rebuilt
+    ist(view.dom.querySelector("span") === span)
+    // Ensure the DOM was updated
+    ist(span.getAttribute("data-href"), "bar")
+    // Ensure the update method was called
+    ist(updates.length, 1)
+    ist(updates[0], "bar")
+  })
+
+  it("rebuilds a mark view that provides no update method", () => {
+    let view = tempEditor({
+      doc: doc(p(a("foo"))),
+      markViews: {link(mark) {
+        let dom = document.createElement("span")
+        dom.setAttribute("data-href", mark.attrs.href)
+        return {dom}
+      }}
+    })
+    let span = view.dom.querySelector("span")!
+    let link = view.state.schema.marks.link
+    view.dispatch(view.state.tr.removeMark(1, 4, link).addMark(1, 4, link.create({ href: "bar" })))
+    // Ensure that the mark view was rebuilt
+    ist(view.dom.querySelector("span") !== span)
+    // Ensure the DOM was updated
+    ist(view.dom.querySelector("span")!.getAttribute("data-href"), "bar")
   })
 })
