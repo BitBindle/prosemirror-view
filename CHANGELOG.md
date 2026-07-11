@@ -1,3 +1,9 @@
+## 1.42.1 (2026-07-11)
+
+### Bug fixes
+
+Don't scroll to a bogus position when trying to scroll an element that has no layout into view.
+
 ## 1.42.0 (2026-07-01)
 
 ### Bug fixes
