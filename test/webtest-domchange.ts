@@ -294,6 +294,14 @@ describe("DOM change", () => {
     ist(view.state.selection.head, 6)
   })
 
+  it("works when a node's contentDOM is completely replaced", () => {
+    let view = tempEditor({doc: doc(p("one"), pre("two<a>"))})
+    view.dom.querySelector("pre")!.innerHTML = "<font>q</font>"
+    view.dispatchEvent({type: "input"} as Event)
+    flush(view)
+    ist(view.state.doc, doc(p("one"), pre("q")), eq)
+  })
+
   it("doesn't redraw content with marks when typing in front", () => {
     let view = tempEditor({doc: doc(p("foo", em("bar"), strong("baz")))})
     let bar = findTextNode(view.dom, "bar")!, foo = findTextNode(view.dom, "foo")!
