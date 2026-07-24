@@ -1,3 +1,11 @@
+## 1.42.2 (2026-07-24)
+
+### Bug fixes
+
+Enable a workaround for backspace not taking effect on Android for Firefox as well as Chrome (for which it already kicked in).
+
+Work around the situation where Chrome/Webkit replace a node's content DOM with a completely different element.
+
 ## 1.42.1 (2026-07-11)
 
 ### Bug fixes
