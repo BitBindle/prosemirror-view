@@ -270,6 +270,8 @@ function addContext(slice: Slice, context: string) {
   for (let i = array.length - 2; i >= 0; i -= 2) {
     let type = schema.nodes[array[i]]
     if (!type || type.hasRequiredAttrs()) break
+    try { type.checkAttrs(array[i + 1]) }
+    catch(e) { break }
     content = Fragment.from(type.create(array[i + 1], content))
     openStart++; openEnd++
   }
