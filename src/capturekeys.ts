@@ -61,7 +61,8 @@ function nodeLen(node: Node) {
 
 function isIgnorable(dom: Node, dir: number) {
   let desc = dom.pmViewDesc
-  return desc && desc.size == 0 && (dir < 0 || dom.nextSibling || dom.nodeName != "BR")
+  return desc ? desc.size == 0 && (dir < 0 || dom.nextSibling || dom.nodeName != "BR")
+    : dom.nodeType == 1 && (dom as HTMLElement).contentEditable == "false"
 }
 
 function skipIgnoredNodes(view: EditorView, dir: number) {
