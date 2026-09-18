@@ -1,3 +1,11 @@
+## 1.42.4 (2026-09-18)
+
+### Bug fixes
+
+Prevent uneditable elements rendered as part of node or mark view from blocking cursor motion.
+
+Fix a bug that could break some types of composition input starting with a non-empty selection.
+
 ## 1.42.3 (2026-08-25)
 
 ### Bug fixes
