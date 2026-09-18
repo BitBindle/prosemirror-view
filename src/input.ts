@@ -518,7 +518,7 @@ editHandlers.compositionstart = editHandlers.compositionupdate = view => {
   if (!view.composing) {
     view.domObserver.flush()
     let {state} = view, $pos = state.selection.$to
-    if (state.selection instanceof TextSelection &&
+    if (state.selection instanceof TextSelection && state.selection.empty &&
         (state.storedMarks ||
          (!$pos.textOffset && $pos.parentOffset && $pos.nodeBefore!.marks.some(m => m.type.spec.inclusive === false)) ||
          browser.chrome && browser.windows && selectionBeforeUneditable(view))) { // Issue #1500
