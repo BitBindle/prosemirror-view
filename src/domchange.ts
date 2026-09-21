@@ -180,10 +180,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   // as being an iOS enter press), just dispatch an Enter key instead.
   if (((browser.ios && view.input.lastIOSEnter > Date.now() - 225 &&
         (!inlineChange || addedNodes.some(n => n.nodeName == "DIV" || n.nodeName == "P"))) ||
-       (!inlineChange && $from.pos < parse.doc.content.size &&
-        (!$from.sameParent($to) || !$from.parent.inlineContent) &&
-        $to.start() > $from.pos &&
-        $from.pos < $to.pos && !/\S/.test(parse.doc.textBetween($from.pos, $to.pos, "", "")))) &&
+       (!inlineChange && looksLikeEnter(parse.doc, $from.pos, $to.pos))) &&
       view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")))) {
     view.input.lastIOSEnter = 0
     return
@@ -332,6 +329,17 @@ function looksLikeBackspace(old: Node, start: number, end: number, $newStart: Re
 
   // The fragments after the join point must match
   return $newStart.parent.content.cut($newStart.parentOffset).eq($next.parent.content)
+}
+
+function looksLikeEnter(content: Node, from: number, to: number) {
+  let newTextlines = 0, newLeaves = 0
+  content.nodesBetween(from, to, (node, pos) => {
+    if (node.isTextblock && pos >= from && pos < to)
+      newTextlines++
+    else if (node.isText ? /\S/.test(node.text!.slice(Math.max(0, from - pos), Math.min(node.nodeSize, to - pos))) : node.isLeaf)
+      newLeaves++
+  })
+  return newLeaves == 0 && newTextlines == 1
 }
 
 function skipClosingAndOpening($pos: ResolvedPos, fromEnd: boolean, mayOpen: boolean) {
