@@ -28,7 +28,7 @@
     "url": "git+https://code.haverbeke.berlin/prosemirror/prosemirror-view.git"
   },
   "dependencies": {
-    "prosemirror-model": "^1.25.8",
+    "prosemirror-model": "^1.25.12",
     "prosemirror-state": "^1.0.0",
     "prosemirror-transform": "^1.1.0"
   },
