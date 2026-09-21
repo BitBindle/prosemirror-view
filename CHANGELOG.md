@@ -1,3 +1,11 @@
+## 1.42.5 (2026-09-21)
+
+### Bug fixes
+
+Fix an issue where some kinds of deletions on Chrome Android were interpreted as Enter presses.
+
+Fix a regression where some types of Enter presses on Android would not go through the Enter key handling.
+
 ## 1.42.4 (2026-09-18)
 
 ### Bug fixes
