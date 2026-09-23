@@ -37,13 +37,13 @@ function selectHorizontally(view: EditorView, dir: number, mods: string) {
       if (!(node.isAtom || (desc = view.docView.descAt(nodePos)) && !desc.contentDOM)) return false
       if (NodeSelection.isSelectable(node)) {
         return apply(view, new NodeSelection(dir < 0 ? view.state.doc.resolve($head.pos - node.nodeSize) : $head))
-      } else if (browser.webkit) {
-        // Chrome and Safari will introduce extra pointless cursor
-        // positions around inline uneditable nodes, so we have to
-        // take over and move the cursor past them (#937)
-        return apply(view, new TextSelection(view.state.doc.resolve(dir < 0 ? nodePos : nodePos + node.nodeSize)))
       } else {
-        return false
+        // Chrome and Safari will introduce extra pointless cursor
+        // positions around inline uneditable nodes (#937), and
+        // Firefox will sometimes just plain refuse to move across
+        // them (#1592), so in this situation we move the cursor
+        // ourselves.
+        return apply(view, new TextSelection(view.state.doc.resolve(dir < 0 ? nodePos : nodePos + node.nodeSize)))
       }
     }
   } else if (sel instanceof NodeSelection && sel.node.isInline) {
