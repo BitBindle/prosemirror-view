@@ -787,8 +787,7 @@ export class NodeViewDesc extends ViewDesc {
     let localComposition = composition && composition.pos > -1 ? composition : null
     let compositionInChild = composition && composition.pos < 0
     let updater = new ViewTreeUpdater(this, localComposition && localComposition.node, view)
-    let addBuffers = this.node.inlineContent && (browser.safari || browser.gecko)
-    let atBufferPos = addBuffers && this.node.isBlock
+    let addBuffers = this.node.inlineContent, atBufferPos = addBuffers && this.node.isBlock
     iterDeco(this.node, this.innerDeco, (widget, i, insideNode) => {
       if (widget.spec.marks)
         updater.syncToMarks(widget.spec.marks, inline, view, i)
