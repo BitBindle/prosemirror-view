@@ -436,7 +436,7 @@ export class ViewDesc {
         brKludge = !!(offset && node.nodeValue![offset - 1] == "\n")
         // Issue #1128
         if (brKludge && offset == node.nodeValue!.length) {
-           for (let scan: DOMNode | null = node, after; scan; scan = scan.parentNode) {
+          for (let scan: DOMNode | null = node, after; scan; scan = scan.parentNode) {
             if (after = scan.nextSibling) {
               if (after.nodeName == "BR")
                 anchorDOM = headDOM = {node: after.parentNode!, offset: domIndex(after) + 1}
@@ -609,7 +609,7 @@ class CompositionViewDesc extends ViewDesc {
 
   ignoreMutation(mut: ViewMutationRecord) {
     return mut.type === 'characterData' && mut.target.nodeValue == mut.oldValue
-   }
+  }
 }
 
 // A mark desc represents a mark. May have multiple children,
