@@ -318,13 +318,17 @@ export class ViewDesc {
     let i = 0, offset = 0
     for (let curPos = 0; i < this.children.length; i++) {
       let child = this.children[i], end = curPos + child.size
-      if (end > pos || child instanceof TrailingHackViewDesc) { offset = pos - curPos; break }
+      if (end > pos) { offset = pos - curPos; break }
       curPos = end
     }
     // If this points into the middle of a child, call through
     if (offset) return this.children[i].domFromPos(offset - this.children[i].border, side)
     // Go back if there were any zero-length widgets with side >= 0 before this point
-    for (let prev; i && !(prev = this.children[i - 1]).size && prev instanceof WidgetViewDesc && prev.side >= 0; i--) {}
+    for (; i > 0; i--) {
+      let prev = this.children[i - 1]
+      if (prev.size || !(prev instanceof BufferHackViewDesc || prev instanceof WidgetViewDesc && prev.side >= 0))
+        break
+    }
     // Scan towards the first useable node
     if (side <= 0) {
       let prev, enter = true
@@ -783,6 +787,8 @@ export class NodeViewDesc extends ViewDesc {
     let localComposition = composition && composition.pos > -1 ? composition : null
     let compositionInChild = composition && composition.pos < 0
     let updater = new ViewTreeUpdater(this, localComposition && localComposition.node, view)
+    let addBuffers = this.node.inlineContent && (browser.safari || browser.gecko)
+    let atBufferPos = addBuffers && this.node.isBlock
     iterDeco(this.node, this.innerDeco, (widget, i, insideNode) => {
       if (widget.spec.marks)
         updater.syncToMarks(widget.spec.marks, inline, view, i)
@@ -794,6 +800,7 @@ export class NodeViewDesc extends ViewDesc {
     }, (child, outerDeco, innerDeco, i) => {
       // Make sure the wrapping mark descs match the node's marks.
       updater.syncToMarks(child.marks, inline, view, i)
+      if (atBufferPos && child.isAtom && !child.isText) updater.addHackNode("IMG", updater.top)
       // Try several strategies for drawing this node
       let compIndex
       if (updater.findNodeMatch(child, outerDeco, innerDeco, i)) {
@@ -810,6 +817,7 @@ export class NodeViewDesc extends ViewDesc {
         updater.addNode(child, outerDeco, innerDeco, view, off)
       }
       off += child.nodeSize
+      if (addBuffers) atBufferPos = child.isAtom && !child.isText
     })
     // Drop all remaining descs after the current position.
     updater.syncToMarks([], inline, view, 0)
@@ -984,9 +992,9 @@ class TextViewDesc extends NodeViewDesc {
   isText(text: string) { return this.node.text == text }
 }
 
-// A dummy desc used to tag trailing BR or IMG nodes created to work
+// A dummy desc used to tag extra BR or IMG nodes created to work
 // around contentEditable terribleness.
-class TrailingHackViewDesc extends ViewDesc {
+class BufferHackViewDesc extends ViewDesc {
   parseRule() { return {ignore: true} }
   matchesHack(nodeName: string) { return this.dirty == NOT_DIRTY && this.dom.nodeName == nodeName }
   get domAtom() { return true }
@@ -1416,7 +1424,7 @@ class ViewTreeUpdater {
         ;(dom as HTMLImageElement).alt = ""
       }
       if (nodeName == "BR") dom.className = "ProseMirror-trailingBreak"
-      let hack = new TrailingHackViewDesc(this.top, [], dom, null)
+      let hack = new BufferHackViewDesc(this.top, [], dom, null)
       if (parent != this.top) parent.children.push(hack)
       else parent.children.splice(this.index++, 0, hack)
       this.changed = true
