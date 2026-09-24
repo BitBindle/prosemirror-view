@@ -16,12 +16,26 @@ export function selectionFromDOM(view: EditorView, origin: string | null = null)
   if (selectionCollapsed(domSel)) {
     anchor = head
     while (nearestDesc && !nearestDesc.node) nearestDesc = nearestDesc.parent
-    let nearestDescNode = (nearestDesc as NodeViewDesc).node
-    if (nearestDesc && nearestDescNode.isAtom && NodeSelection.isSelectable(nearestDescNode) && nearestDesc.parent
-        && !(nearestDescNode.isInline && isOnEdge(domSel.focusNode, domSel.focusOffset, nearestDesc.dom))) {
+    if (nearestDesc && nearestDesc.node!.isAtom && NodeSelection.isSelectable(nearestDesc.node!) &&
+        nearestDesc.parent &&
+        !(nearestDesc.node!.isInline && isOnEdge(domSel.focusNode, domSel.focusOffset, nearestDesc.dom))) {
       let pos = nearestDesc.posBefore
       selection = new NodeSelection(head == pos ? $head : doc.resolve(pos))
+    } else if (browser.gecko && origin == "key" && head > view.state.selection.to &&
+               domSel.focusNode.nodeType == 1 && domSel.focusOffset == domSel.focusNode.childNodes.length &&
+               nearestDesc && nearestDesc.posAtStart > view.state.selection.to) {
+      // Firefox will jump across scrollable wrapper nodes on keyboard
+      // cursor motion (#1594). This tries to detect this situation
+      // and work around it.
+      for (let scan = domSel.focusNode;; scan = scan.parentNode) {
+        if (getComputedStyle(scan as HTMLElement).overflow != "visible") {
+          selection = Selection.findFrom(doc.resolve(nearestDesc.posAtStart), 1)
+          break
+        }
+        if (scan == nearestDesc.dom || scan.nextSibling || scan.parentNode?.nodeType != 1) break
+      }
     }
+
   } else {
     if (domSel instanceof view.dom.ownerDocument.defaultView!.Selection && domSel.rangeCount > 1) {
       let min = head, max = head
