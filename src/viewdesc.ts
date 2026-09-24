@@ -248,7 +248,7 @@ export class ViewDesc {
     if (dom == this.dom && this.contentDOM) {
       atEnd = offset > domIndex(this.contentDOM)
     } else if (this.contentDOM && this.contentDOM != this.dom && this.dom.contains(this.contentDOM)) {
-      atEnd = dom.compareDocumentPosition(this.contentDOM) & 2
+      atEnd = !!(dom.compareDocumentPosition(this.contentDOM) & 4)
     } else if (this.dom.firstChild) {
       if (offset == 0) for (let search = dom;; search = search.parentNode!) {
         if (search == this.dom) { atEnd = false; break }
