@@ -75,6 +75,10 @@ export function nodeSize(node: Node) {
 export function isElt(node: Node): node is HTMLElement { return node.nodeType == 1 }
 export function isText(node: Node): node is Text { return node.nodeType == 3 }
 
+export function contains(parent: Node, child: Node | null) {
+  return child ? parent.contains(isElt(child) ? child : child.parentNode) : false
+}
+
 export function textNodeBefore(node: Node, offset: number) {
   for (;;) {
     if (isText(node) && offset) return node

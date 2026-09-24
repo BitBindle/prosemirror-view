@@ -1,5 +1,5 @@
 import {EditorState} from "prosemirror-state"
-import {nodeSize, textRange, parentNode, caretFromPoint, isElt, isText} from "./dom"
+import {nodeSize, textRange, parentNode, caretFromPoint, isElt, isText, contains} from "./dom"
 import * as browser from "./browser"
 import {EditorView} from "./index"
 
@@ -492,8 +492,7 @@ function endOfTextblockHorizontal(view: EditorView, state: EditorState, dir: "le
     ;(sel as any).modify("move", dir, "character")
     let parentDOM = $head.depth ? view.docView.domAfterPos($head.before()) : view.dom
     let {focusNode: newNode, focusOffset: newOff} = view.domSelectionRange()
-    let result = newNode && !parentDOM.contains(isElt(newNode) ? newNode : newNode.parentNode) ||
-        (oldNode == newNode && oldOff == newOff)
+    let result = newNode && !contains(parentDOM, newNode) || (oldNode == newNode && oldOff == newOff)
     // Restore the previous selection
     try {
       sel.collapse(anchorNode, anchorOffset)

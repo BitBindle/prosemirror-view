@@ -2,7 +2,7 @@ import {Fragment, DOMParser, TagParseRule, Node, Mark, ResolvedPos} from "prosem
 import {TextSelection, Transaction} from "prosemirror-state"
 
 import {selectionBetween, selectionFromDOM, selectionToDOM} from "./selection"
-import {selectionCollapsed, keyEvent, DOMNode, isElt} from "./dom"
+import {selectionCollapsed, keyEvent, DOMNode, isElt, contains} from "./dom"
 import * as browser from "./browser"
 import {EditorView} from "./index"
 
@@ -18,7 +18,7 @@ function parseBetween(view: EditorView, from_: number, to_: number, addedNodes: 
   let domSel = view.domSelectionRange()
   let find: {node: DOMNode, offset: number, pos?: number}[] | undefined
   let anchor = domSel.anchorNode
-  if (anchor && view.dom.contains(isElt(anchor) ? anchor : anchor.parentNode)) {
+  if (anchor && contains(view.dom, anchor)) {
     find = [{node: anchor, offset: domSel.anchorOffset}]
     if (!selectionCollapsed(domSel))
       find.push({node: domSel.focusNode!, offset: domSel.focusOffset})

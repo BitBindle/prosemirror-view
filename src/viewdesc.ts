@@ -1,7 +1,7 @@
 import {DOMSerializer, Fragment, Mark, Node, TagParseRule} from "prosemirror-model"
 import {TextSelection} from "prosemirror-state"
 
-import {domIndex, isEquivalentPosition, DOMNode, isElt, isText} from "./dom"
+import {domIndex, isEquivalentPosition, DOMNode, isElt, isText, contains} from "./dom"
 import * as browser from "./browser"
 import {Decoration, DecorationSource, WidgetConstructor, WidgetType, NodeType} from "./decoration"
 import {EditorView} from "./index"
@@ -218,7 +218,7 @@ export class ViewDesc {
   localPosFromDOM(dom: DOMNode, offset: number, bias: number): number {
     // If the DOM position is in the content, use the child desc after
     // it to figure out a position.
-    if (this.contentDOM && this.contentDOM.contains(isElt(dom) ? dom : dom.parentNode)) {
+    if (this.contentDOM && contains(this.contentDOM, dom)) {
       if (bias < 0) {
         let domBefore, desc: ViewDesc | undefined
         if (dom == this.contentDOM) {
@@ -272,7 +272,7 @@ export class ViewDesc {
       if (desc && (!onlyNodes || desc.node)) {
         // If dom is outside of this desc's nodeDOM, don't count it.
         if (first && (nodeDOM = (desc as NodeViewDesc).nodeDOM) &&
-            !(isElt(nodeDOM) ? nodeDOM.contains(isElt(dom) ? dom : dom.parentNode) : nodeDOM == dom))
+            !(isElt(nodeDOM) ? contains(nodeDOM, dom) : nodeDOM == dom))
           first = false
         else
           return desc

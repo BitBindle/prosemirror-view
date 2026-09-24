@@ -2,7 +2,7 @@ import {TextSelection, NodeSelection, Selection} from "prosemirror-state"
 import {ResolvedPos} from "prosemirror-model"
 
 import * as browser from "./browser"
-import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed, isElt, isText} from "./dom"
+import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed, isElt, contains} from "./dom"
 import {EditorView} from "./index"
 import {NodeViewDesc} from "./viewdesc"
 
@@ -216,8 +216,7 @@ export function hasSelection(view: EditorView) {
     // Firefox will raise 'permission denied' errors when accessing
     // properties of `sel.anchorNode` when it's in a generated CSS
     // element.
-    return view.dom.contains(isText(sel.anchorNode) ? sel.anchorNode.parentNode : sel.anchorNode) &&
-      (view.editable || view.dom.contains(sel.focusNode!.nodeType == 3 ? sel.focusNode!.parentNode : sel.focusNode))
+    return contains(view.dom, sel.anchorNode) && (view.editable || contains(view.dom, sel.focusNode))
   } catch(_) {
     return false
   }
