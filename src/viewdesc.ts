@@ -1,7 +1,7 @@
 import {DOMSerializer, Fragment, Mark, Node, TagParseRule} from "prosemirror-model"
 import {TextSelection} from "prosemirror-state"
 
-import {domIndex, isEquivalentPosition, DOMNode} from "./dom"
+import {domIndex, isEquivalentPosition, DOMNode, isElt, isText} from "./dom"
 import * as browser from "./browser"
 import {Decoration, DecorationSource, WidgetConstructor, WidgetType, NodeType} from "./decoration"
 import {EditorView} from "./index"
@@ -218,7 +218,7 @@ export class ViewDesc {
   localPosFromDOM(dom: DOMNode, offset: number, bias: number): number {
     // If the DOM position is in the content, use the child desc after
     // it to figure out a position.
-    if (this.contentDOM && this.contentDOM.contains(dom.nodeType == 1 ? dom : dom.parentNode)) {
+    if (this.contentDOM && this.contentDOM.contains(isElt(dom) ? dom : dom.parentNode)) {
       if (bias < 0) {
         let domBefore, desc: ViewDesc | undefined
         if (dom == this.contentDOM) {
@@ -272,7 +272,7 @@ export class ViewDesc {
       if (desc && (!onlyNodes || desc.node)) {
         // If dom is outside of this desc's nodeDOM, don't count it.
         if (first && (nodeDOM = (desc as NodeViewDesc).nodeDOM) &&
-            !(nodeDOM.nodeType == 1 ? nodeDOM.contains(dom.nodeType == 1 ? dom : dom.parentNode) : nodeDOM == dom))
+            !(isElt(nodeDOM) ? nodeDOM.contains(isElt(dom) ? dom : dom.parentNode) : nodeDOM == dom))
           first = false
         else
           return desc
@@ -404,7 +404,7 @@ export class ViewDesc {
 
   domAfterPos(pos: number): DOMNode {
     let {node, offset} = this.domFromPos(pos, 0)
-    if (node.nodeType != 1 || offset == node.childNodes.length)
+    if (!isElt(node) || offset == node.childNodes.length)
       throw new RangeError("No node after pos " + pos)
     return node.childNodes[offset]
   }
@@ -436,7 +436,7 @@ export class ViewDesc {
     // reported position in such situations (#1092).
     if ((browser.gecko || browser.safari) && anchor == head) {
       let {node, offset} = anchorDOM
-      if (node.nodeType == 3) {
+      if (isText(node)) {
         brKludge = !!(offset && node.nodeValue![offset - 1] == "\n")
         // Issue #1128
         if (brKludge && offset == node.nodeValue!.length) {
@@ -457,7 +457,7 @@ export class ViewDesc {
     }
     // Firefox can act strangely when the selection is in front of an
     // uneditable node. See #1163 and https://bugzilla.mozilla.org/show_bug.cgi?id=1709536
-    if (browser.gecko && selRange.focusNode && selRange.focusNode != headDOM.node && selRange.focusNode.nodeType == 1) {
+    if (browser.gecko && selRange.focusNode && selRange.focusNode != headDOM.node && isElt(selRange.focusNode)) {
       let after = selRange.focusNode.childNodes[selRange.focusOffset]
       if (after && (after as HTMLElement).contentEditable == "false") force = true
     }
@@ -554,14 +554,11 @@ class WidgetViewDesc extends ViewDesc {
       if (self.parent) return self.parent.posBeforeChild(self)
     })
     if (!widget.type.spec.raw) {
-      if (dom.nodeType != 1) {
-        let wrap = document.createElement("span")
-        wrap.appendChild(dom)
-        dom = wrap
-      }
-      if (!(dom as HTMLElement).hasAttribute("contenteditable"))
-        (dom as HTMLElement).contentEditable = "false"
-      ;(dom as HTMLElement).classList.add("ProseMirror-widget")
+      let elt = isElt(dom) ? dom : document.createElement("span")
+      if (elt != dom) elt.appendChild(dom)
+      if (!elt.hasAttribute("contenteditable"))
+        elt.contentEditable = "false"
+      elt.classList.add("ProseMirror-widget")
     }
     super(parent, [], dom, null)
     this.widget = widget
@@ -710,7 +707,7 @@ export class NodeViewDesc extends ViewDesc {
     let dom: DOMNode | undefined = spec && spec.dom, contentDOM = spec && spec.contentDOM
     if (node.isText) {
       if (!dom) dom = document.createTextNode(node.text!)
-      else if (dom.nodeType != 3) throw new RangeError("Text must be rendered as a DOM text node")
+      else if (!isText(dom)) throw new RangeError("Text must be rendered as a DOM text node")
     } else if (!dom) {
       let spec = (DOMSerializer.renderSpec as any)(document, node.type.spec.toDOM!(node), null, node.attrs)
       ;({dom, contentDOM} = spec as {dom: HTMLElement, contentDOM?: HTMLElement})
@@ -758,7 +755,7 @@ export class NodeViewDesc extends ViewDesc {
       }
       if (!rule.contentElement) {
         let found = addedNodes &&
-          addedNodes.find(n => n.nodeType == 1 && addedNodes.indexOf(n.parentNode!) < 0 && this.dom.contains(n))
+          addedNodes.find(n => isElt(n) && addedNodes.indexOf(n.parentNode!) < 0 && this.dom.contains(n))
         if (found)
           rule.contentElement = found as HTMLElement
         else
@@ -890,7 +887,7 @@ export class NodeViewDesc extends ViewDesc {
 
   updateOuterDeco(outerDeco: readonly Decoration[]) {
     if (sameOuterDeco(outerDeco, this.outerDeco)) return
-    let needsWrap = this.nodeDOM.nodeType != 1
+    let needsWrap = !isElt(this.nodeDOM)
     let oldDOM = this.dom
     this.dom = patchOuterDeco(this.dom, this.nodeDOM,
                               computeOuterDeco(this.outerDeco, this.node, needsWrap),
@@ -904,17 +901,17 @@ export class NodeViewDesc extends ViewDesc {
 
   // Mark this node as being the selected node.
   selectNode() {
-    if (this.nodeDOM.nodeType == 1) {
-      ;(this.nodeDOM as HTMLElement).classList.add("ProseMirror-selectednode")
-      if (this.contentDOM || !this.node.type.spec.draggable) (this.nodeDOM as HTMLElement).draggable = true
+    if (isElt(this.nodeDOM)) {
+      this.nodeDOM.classList.add("ProseMirror-selectednode")
+      if (this.contentDOM || !this.node.type.spec.draggable) this.nodeDOM.draggable = true
     }
   }
 
   // Remove selected node marking from this node.
   deselectNode() {
-    if (this.nodeDOM.nodeType == 1) {
-      ;(this.nodeDOM as HTMLElement).classList.remove("ProseMirror-selectednode")
-      if (this.contentDOM || !this.node.type.spec.draggable) (this.nodeDOM as HTMLElement).removeAttribute("draggable")
+    if (isElt(this.nodeDOM)) {
+      this.nodeDOM.classList.remove("ProseMirror-selectednode")
+      if (this.contentDOM || !this.node.type.spec.draggable) this.nodeDOM.removeAttribute("draggable")
     }
   }
 
@@ -1165,7 +1162,7 @@ function patchAttributes(dom: HTMLElement, prev: {[name: string]: string}, cur: 
 }
 
 function applyOuterDeco(dom: DOMNode, deco: readonly Decoration[], node: Node) {
-  return patchOuterDeco(dom, dom, noDeco, computeOuterDeco(deco, node, dom.nodeType != 1))
+  return patchOuterDeco(dom, dom, noDeco, computeOuterDeco(deco, node, !isElt(dom)))
 }
 
 function sameOuterDeco(a: readonly Decoration[], b: readonly Decoration[]) {
@@ -1431,7 +1428,7 @@ class ViewTreeUpdater {
   }
 
   isLocked(node: DOMNode) {
-    return this.lock && (node == this.lock || node.nodeType == 1 && node.contains(this.lock.parentNode))
+    return this.lock && (node == this.lock || isElt(node) && node.contains(this.lock.parentNode))
   }
 }
 

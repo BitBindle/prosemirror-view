@@ -2,7 +2,7 @@ import {Fragment, DOMParser, TagParseRule, Node, Mark, ResolvedPos} from "prosem
 import {TextSelection, Transaction} from "prosemirror-state"
 
 import {selectionBetween, selectionFromDOM, selectionToDOM} from "./selection"
-import {selectionCollapsed, keyEvent, DOMNode} from "./dom"
+import {selectionCollapsed, keyEvent, DOMNode, isElt} from "./dom"
 import * as browser from "./browser"
 import {EditorView} from "./index"
 
@@ -18,7 +18,7 @@ function parseBetween(view: EditorView, from_: number, to_: number, addedNodes: 
   let domSel = view.domSelectionRange()
   let find: {node: DOMNode, offset: number, pos?: number}[] | undefined
   let anchor = domSel.anchorNode
-  if (anchor && view.dom.contains(anchor.nodeType == 1 ? anchor : anchor.parentNode)) {
+  if (anchor && view.dom.contains(isElt(anchor) ? anchor : anchor.parentNode)) {
     find = [{node: anchor, offset: domSel.anchorOffset}]
     if (!selectionCollapsed(domSel))
       find.push({node: domSel.focusNode!, offset: domSel.focusOffset})
@@ -122,7 +122,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   let change = findDiff(compare.content, parse.doc.content, parse.from, preferredPos, preferredSide)
   if (change) view.input.domChangeCount++
   if ((browser.ios && view.input.lastIOSEnter > Date.now() - 225 || browser.android) &&
-      addedNodes.some(n => n.nodeType == 1 && !isInline.test(n.nodeName)) &&
+      addedNodes.some(n => isElt(n) && !isInline.test(n.nodeName)) &&
       (!change || change.endA >= change.endB) &&
       view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")))) {
     view.input.lastIOSEnter = 0

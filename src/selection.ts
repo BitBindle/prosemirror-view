@@ -2,7 +2,7 @@ import {TextSelection, NodeSelection, Selection} from "prosemirror-state"
 import {ResolvedPos} from "prosemirror-model"
 
 import * as browser from "./browser"
-import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed} from "./dom"
+import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed, isElt, isText} from "./dom"
 import {EditorView} from "./index"
 import {NodeViewDesc} from "./viewdesc"
 
@@ -22,17 +22,17 @@ export function selectionFromDOM(view: EditorView, origin: string | null = null)
       let pos = nearestDesc.posBefore
       selection = new NodeSelection(head == pos ? $head : doc.resolve(pos))
     } else if (browser.gecko && origin == "key" && head > view.state.selection.to &&
-               domSel.focusNode.nodeType == 1 && domSel.focusOffset == domSel.focusNode.childNodes.length &&
+               isElt(domSel.focusNode) && domSel.focusOffset == domSel.focusNode.childNodes.length &&
                nearestDesc && nearestDesc.posAtStart > view.state.selection.to) {
       // Firefox will jump across scrollable wrapper nodes on keyboard
       // cursor motion (#1594). This tries to detect this situation
       // and work around it.
       for (let scan = domSel.focusNode;; scan = scan.parentNode) {
-        if (getComputedStyle(scan as HTMLElement).overflow != "visible") {
+        if (getComputedStyle(scan).overflow != "visible") {
           selection = Selection.findFrom(doc.resolve(nearestDesc.posAtStart), 1)
           break
         }
-        if (scan == nearestDesc.dom || scan.nextSibling || scan.parentNode?.nodeType != 1) break
+        if (scan == nearestDesc.dom || scan.nextSibling || !scan.parentNode || !isElt(scan.parentNode)) break
       }
     }
 
@@ -216,7 +216,7 @@ export function hasSelection(view: EditorView) {
     // Firefox will raise 'permission denied' errors when accessing
     // properties of `sel.anchorNode` when it's in a generated CSS
     // element.
-    return view.dom.contains(sel.anchorNode.nodeType == 3 ? sel.anchorNode.parentNode : sel.anchorNode) &&
+    return view.dom.contains(isText(sel.anchorNode) ? sel.anchorNode.parentNode : sel.anchorNode) &&
       (view.editable || view.dom.contains(sel.focusNode!.nodeType == 3 ? sel.focusNode!.parentNode : sel.focusNode))
   } catch(_) {
     return false

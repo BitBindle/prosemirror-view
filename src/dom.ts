@@ -48,14 +48,14 @@ function scanFor(node: Node, off: number, targetNode: Node, targetOff: number, d
     if (node == targetNode && off == targetOff) return true
     if (off == (dir < 0 ? 0 : nodeSize(node))) {
       let parent = node.parentNode
-      if (!parent || parent.nodeType != 1 || hasBlockDesc(node) || atomElements.test(node.nodeName) ||
+      if (!parent || !isElt(parent) || hasBlockDesc(node) || atomElements.test(node.nodeName) ||
           (node as HTMLElement).contentEditable == "false")
         return false
       off = domIndex(node) + (dir < 0 ? 0 : 1)
       node = parent
-    } else if (node.nodeType == 1) {
+    } else if (isElt(node)) {
       let child = node.childNodes[off + (dir < 0 ? -1 : 0)]
-      if (child.nodeType == 1 && (child as HTMLElement).contentEditable == "false") {
+      if (isElt(child) && child.contentEditable == "false") {
         if (child.pmViewDesc?.ignoreForSelection) off += dir
         else return false
       } else {
@@ -72,10 +72,13 @@ export function nodeSize(node: Node) {
   return node.nodeType == 3 ? node.nodeValue!.length : node.childNodes.length
 }
 
+export function isElt(node: Node): node is HTMLElement { return node.nodeType == 1 }
+export function isText(node: Node): node is Text { return node.nodeType == 3 }
+
 export function textNodeBefore(node: Node, offset: number) {
   for (;;) {
-    if (node.nodeType == 3 && offset) return node as Text
-    if (node.nodeType == 1 && offset > 0) {
+    if (isText(node) && offset) return node
+    if (isElt(node) && offset > 0) {
       if ((node as HTMLElement).contentEditable == "false") return null
       node = node.childNodes[offset - 1]
       offset = nodeSize(node)
@@ -90,9 +93,9 @@ export function textNodeBefore(node: Node, offset: number) {
 
 export function textNodeAfter(node: Node, offset: number) {
   for (;;) {
-    if (node.nodeType == 3 && offset < node.nodeValue!.length) return node as Text
-    if (node.nodeType == 1 && offset < node.childNodes.length) {
-      if ((node as HTMLElement).contentEditable == "false") return null
+    if (isText(node) && offset < node.nodeValue!.length) return node as Text
+    if (isElt(node) && offset < node.childNodes.length) {
+      if (node.contentEditable == "false") return null
       node = node.childNodes[offset]
       offset = 0
     } else if (node.parentNode && !hasBlockDesc(node)) {

@@ -6,7 +6,7 @@ import * as browser from "./browser"
 import {captureKeyDown} from "./capturekeys"
 import {parseFromClipboard, serializeForClipboard} from "./clipboard"
 import {selectionBetween, selectionToDOM, selectionFromDOM} from "./selection"
-import {keyEvent, DOMNode, textNodeBefore, textNodeAfter} from "./dom"
+import {keyEvent, DOMNode, textNodeBefore, textNodeAfter, isElt, isText} from "./dom"
 import {EditorView} from "./index"
 import {ViewDesc} from "./viewdesc"
 
@@ -359,7 +359,7 @@ class LeftMouseDown extends MouseDown {
 
     const target = flushed ? null : event.target as HTMLElement
     const targetDesc = target ? view.docView.nearestDesc(target, true) : null
-    this.target = targetDesc && targetDesc.nodeDOM.nodeType == 1 ? targetDesc.nodeDOM as HTMLElement : null
+    this.target = targetDesc && isElt(targetDesc.nodeDOM) ? targetDesc.nodeDOM : null
 
     let {selection} = view.state
     if (event.button == 0 &&
@@ -533,10 +533,10 @@ editHandlers.compositionstart = editHandlers.compositionupdate = view => {
       // inside if necessary.
       if (browser.gecko && state.selection.empty && $pos.parentOffset && !$pos.textOffset && $pos.nodeBefore!.marks.length) {
         let sel = view.domSelectionRange()
-        for (let node = sel.focusNode, offset = sel.focusOffset; node && node.nodeType == 1 && offset != 0;) {
+        for (let node = sel.focusNode, offset = sel.focusOffset; node && isElt(node) && offset != 0;) {
           let before = offset < 0 ? node.lastChild : node.childNodes[offset - 1]
           if (!before) break
-          if (before.nodeType == 3) {
+          if (isText(before)) {
             let sel = view.domSelection()
             if (sel) sel.collapse(before, before.nodeValue!.length)
             break
@@ -554,9 +554,9 @@ editHandlers.compositionstart = editHandlers.compositionupdate = view => {
 
 function selectionBeforeUneditable(view: EditorView) {
   let {focusNode, focusOffset} = view.domSelectionRange()
-  if (!focusNode || focusNode.nodeType != 1 || focusOffset >= focusNode.childNodes.length) return false
+  if (!focusNode || !isElt(focusNode) || focusOffset >= focusNode.childNodes.length) return false
   let next = focusNode.childNodes[focusOffset]
-  return next.nodeType == 1 && (next as HTMLElement).contentEditable == "false"
+  return isElt(next) && next.contentEditable == "false"
 }
 
 editHandlers.compositionend = (view, event) => {
@@ -745,7 +745,7 @@ handlers.dragstart = (view, _event) => {
     // In selection
   } else if (mouseDown && mouseDown.mightDrag) {
     node = NodeSelection.create(view.state.doc, mouseDown.mightDrag.pos)
-  } else if (event.target && (event.target as HTMLElement).nodeType == 1) {
+  } else if (event.target && isElt(event.target as HTMLElement)) {
     let desc = view.docView.nearestDesc(event.target as HTMLElement, true)
     if (desc && desc.node.type.spec.draggable && desc != view.docView)
       node = NodeSelection.create(view.state.doc, desc.posBefore)
