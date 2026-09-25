@@ -10,7 +10,7 @@ import {selectionToDOM, anchorInRightPlace, syncNodeSelection} from "./selection
 import {Decoration, viewDecorations, DecorationSource} from "./decoration"
 import {DOMObserver, safariShadowSelectionRange} from "./domobserver"
 import {readDOMChange} from "./domchange"
-import {DOMSelection, DOMNode, DOMSelectionRange, deepActiveElement, clearReusedRange, isElt} from "./dom"
+import {DOMSelection, DOMNode, DOMSelectionRange, deepActiveElement, clearReusedRange, isElt, contains} from "./dom"
 import * as browser from "./browser"
 
 export {Decoration, DecorationSet, DecorationAttrs, DecorationSource} from "./decoration"
@@ -236,7 +236,7 @@ export class EditorView {
   /// @internal
   scrollToSelection() {
     let startDOM = this.domSelectionRange().focusNode
-    if (!startDOM || !this.dom.contains(isElt(startDOM) ? startDOM : startDOM.parentNode)) {
+    if (!startDOM || !contains(this.dom, startDOM)) {
       // Ignore selections outside the editor
     } else if (this.someProp("handleScrollToSelection", f => f(this))) {
       // Handled
