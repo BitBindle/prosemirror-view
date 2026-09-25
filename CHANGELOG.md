@@ -1,3 +1,17 @@
+## 1.42.6 (2026-09-25)
+
+### Bug fixes
+
+Work around an issue in Firefox where horizontal cursor motion would refuse to stop between an inline atom node and the start of a line.
+
+On Safari and Firefox, work around skipped cursor positions and odd cursor drawing by putting a dummy node in front of atomic inline nodes when they appear at the start of the block or right after another atom.
+
+Fix an issue where `posAtDOM` would incorrectly return a position before a node when querying a DOM position outside of its content element but inside of a wrapping element.
+
+Work around a Firefox bug that causes content wrapped in a scrollable element to be skipped over in keyboard cursor motion.
+
+Improve performance of non-DOM-connected editors by avoiding DOM selection queries.
+
 ## 1.42.5 (2026-09-21)
 
 ### Bug fixes
