@@ -187,7 +187,8 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   }
   // Same for backspace
   if (view.state.selection.anchor > change.start &&
-      looksLikeBackspace(doc, change.start, change.endA, $from, $to) &&
+      (inlineChange ? change.endA > change.start && change.endB == change.start
+        : looksLikeBlockJoin(doc, change.start, change.endA, $from, $to)) &&
       view.someProp("handleKeyDown", f => f(view, keyEvent(8, "Backspace")))) {
     if (browser.android && browser.chrome) view.domObserver.suppressSelectionUpdates() // #820
     return
@@ -303,7 +304,7 @@ function isMarkChange(cur: Fragment, prev: Fragment) {
   if (Fragment.from(updated).eq(cur)) return {mark, type}
 }
 
-function looksLikeBackspace(old: Node, start: number, end: number, $newStart: ResolvedPos, $newEnd: ResolvedPos) {
+function looksLikeBlockJoin(old: Node, start: number, end: number, $newStart: ResolvedPos, $newEnd: ResolvedPos) {
   if (// The content must have shrunk
       end - start <= $newEnd.pos - $newStart.pos ||
       // newEnd must point directly at or after the end of the block that newStart points into
@@ -313,7 +314,7 @@ function looksLikeBackspace(old: Node, start: number, end: number, $newStart: Re
   let $start = old.resolve(start)
 
   // Handle the case where, rather than joining blocks, the change just removed an entire block
-  if (!$newStart.parent.isTextblock) {
+  if (!$newStart.parent.inlineContent) {
     let after = $start.nodeAfter
     return after != null && end == start + after.nodeSize
   }
