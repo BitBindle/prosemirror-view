@@ -30,7 +30,7 @@ function selectHorizontally(view: EditorView, dir: number, mods: string) {
       let next = moveSelectionBlock(view.state, dir)
       if (next && (next instanceof NodeSelection)) return apply(view, next)
       return false
-    } else if (!(browser.mac && mods.indexOf("m") > -1)) {
+    } else if (!browser.mac || mods.indexOf("m") < 0) {
       let $head = sel.$head, node = $head.textOffset ? null : dir < 0 ? $head.nodeBefore : $head.nodeAfter, desc
       if (!node || node.isText) return false
       let nodePos = dir < 0 ? $head.pos - node.nodeSize : $head.pos
@@ -198,15 +198,12 @@ function setSelFocus(view: EditorView, node: Node, offset: number) {
     }
   }
 
-  let sel = view.domSelection()
+  let sel = view.domSelection(), range = view.domSelectionRange()
   if (!sel) return
-  if (selectionCollapsed(sel)) {
-    let range = document.createRange()
-    range.setEnd(node, offset)
-    range.setStart(node, offset)
-    sel.removeAllRanges()
-    sel.addRange(range)
+  if (selectionCollapsed(range)) {
+    sel.collapse(node, offset)
   } else if (sel.extend) {
+    sel.collapse(range.anchorNode, range.anchorOffset)
     sel.extend(node, offset)
   }
   view.domObserver.setCurSelection()
