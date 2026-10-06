@@ -231,7 +231,12 @@ function findDirection(view: EditorView, pos: number): "rtl" | "ltr" {
         return after.left > coords.left ? "ltr" : "rtl"
     }
   }
-  let computed = getComputedStyle(view.dom).direction
+  let block: Element = view.dom
+  for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).isBlock) {
+    block = view.nodeDOM($pos.before(d)) as Element || block
+    break
+  }
+  let computed = getComputedStyle(block).direction
   return computed == "rtl" ? "rtl" : "ltr"
 }
 
