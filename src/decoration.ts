@@ -1,4 +1,4 @@
-import {Node, Mark} from "prosemirror-model"
+import {Node, Mark, Fragment} from "prosemirror-model"
 import {Mappable, Mapping} from "prosemirror-transform"
 import {EditorView} from "./index"
 import {DOMNode} from "./dom"
@@ -10,10 +10,25 @@ function compareObjs(a: {[prop: string]: any}, b: {[prop: string]: any}) {
   return true
 }
 
+class FragmentCursor {
+  index = 0
+  off = 0
+  constructor(readonly frag: Fragment) {}
+  nodeAt(off: number) {
+    while (this.off < off && this.index < this.frag.childCount) {
+      let next = this.frag.child(this.index)
+      if (this.off == off) return next
+      this.off += next.nodeSize
+      this.index++
+    }
+    return null
+  }
+}
+
 export interface DecorationType {
   spec: any
   map(mapping: Mappable, span: Decoration, offset: number, oldOffset: number): Decoration | null
-  valid(node: Node, span: Decoration): boolean
+  valid(node: Node, span: Decoration, cur: FragmentCursor): boolean
   eq(other: DecorationType): boolean
   destroy(dom: DOMNode): void
 }
@@ -88,9 +103,9 @@ export class NodeType implements DecorationType {
     return new Decoration(from.pos - offset, to.pos - offset, this)
   }
 
-  valid(node: Node, span: Decoration): boolean {
-    let {index, offset} = node.content.findIndex(span.from), child
-    return offset == span.from && !(child = node.child(index)).isText && offset + child.nodeSize == span.to
+  valid(node: Node, span: Decoration, cursor: FragmentCursor): boolean {
+    let found = cursor.nodeAt(span.from)
+    return !!found && !found.isText && span.from + found.nodeSize == span.to
   }
 
   eq(other: DecorationType): boolean {
@@ -346,10 +361,13 @@ export class DecorationSet implements DecorationSource {
     onRemove?: (decorationSpec: any) => void
   }) {
     let newLocal: Decoration[] | undefined
-    for (let i = 0; i < this.local.length; i++) {
-      let mapped = this.local[i].map(mapping, offset, oldOffset)
-      if (mapped && mapped.type.valid(node, mapped)) (newLocal || (newLocal = [])).push(mapped)
-      else if (options.onRemove) options.onRemove(this.local[i].spec)
+    if (this.local.length) {
+      let cur = new FragmentCursor(node.content)
+      for (let i = 0; i < this.local.length; i++) {
+        let mapped = this.local[i].map(mapping, offset, oldOffset)
+        if (mapped && mapped.type.valid(node, mapped, cur)) (newLocal || (newLocal = [])).push(mapped)
+        else if (options.onRemove) options.onRemove(this.local[i].spec)
+      }
     }
 
     if (this.children.length)
@@ -384,7 +402,10 @@ export class DecorationSet implements DecorationSource {
     })
 
     let local = moveSpans(childIndex ? withoutNulls(decorations) : decorations, -offset)
-    for (let i = 0; i < local.length; i++) if (!local[i].type.valid(doc, local[i])) local.splice(i--, 1)
+    if (local.length) {
+      let cur = new FragmentCursor(doc.content)
+      for (let i = 0; i < local.length; i++) if (!local[i].type.valid(doc, local[i], cur)) local.splice(i--, 1)
+    }
 
     return new DecorationSet(local.length ? this.local.concat(local).sort(byPos) : this.local,
                              children || this.children)
@@ -727,9 +748,12 @@ function buildTree(
     }
   })
   let locals = moveSpans(hasNulls ? withoutNulls(spans) : spans, -offset).sort(byPos)
-  for (let i = 0; i < locals.length; i++) if (!locals[i].type.valid(node, locals[i])) {
-    if (options.onRemove) options.onRemove(locals[i].spec)
-    locals.splice(i--, 1)
+  if (locals.length) {
+    let cur = new FragmentCursor(node.content)
+    for (let i = 0; i < locals.length; i++) if (!locals[i].type.valid(node, locals[i], cur)) {
+      if (options.onRemove) options.onRemove(locals[i].spec)
+      locals.splice(i--, 1)
+    }
   }
   return locals.length || children.length ? new DecorationSet(locals, children) : empty
 }
