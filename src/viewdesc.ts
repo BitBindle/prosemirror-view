@@ -248,7 +248,12 @@ export class ViewDesc {
     if (dom == this.dom && this.contentDOM) {
       atEnd = offset > domIndex(this.contentDOM)
     } else if (this.contentDOM && this.contentDOM != this.dom && this.dom.contains(this.contentDOM)) {
-      atEnd = !!(dom.compareDocumentPosition(this.contentDOM) & 4)
+      let rel = dom.compareDocumentPosition(this.contentDOM)
+      if (rel & 16) { // this.contentDOM is inside dom
+        atEnd = offset > Array.from(dom.childNodes).findIndex(n => n.contains(this.contentDOM))
+      } else { // Check if after or before
+        atEnd = !(rel & 4)
+      }
     } else if (this.dom.firstChild) {
       if (offset == 0) for (let search = dom;; search = search.parentNode!) {
         if (search == this.dom) { atEnd = false; break }
