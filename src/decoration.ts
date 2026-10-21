@@ -15,7 +15,7 @@ class FragmentCursor {
   off = 0
   constructor(readonly frag: Fragment) {}
   nodeAt(off: number) {
-    while (this.off < off && this.index < this.frag.childCount) {
+    while (this.off <= off && this.index < this.frag.childCount) {
       let next = this.frag.child(this.index)
       if (this.off == off) return next
       this.off += next.nodeSize
