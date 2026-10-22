@@ -177,8 +177,11 @@ export class DOMObserver {
     let mutations = this.pendingRecords()
     if (mutations.length) this.queue = []
 
-    let sel = view.domSelectionRange()
-    let newSel = !this.suppressingSelectionUpdates && !this.currentSelection.eq(sel) && hasFocusAndSelection(view) && !this.ignoreSelectionChange(sel)
+    let selRange: DOMSelectionRange | undefined, newSel = false
+    if (!this.suppressingSelectionUpdates && hasFocusAndSelection(view)) {
+      selRange = view.domSelectionRange()
+      newSel = !this.currentSelection.eq(selRange) && !this.ignoreSelectionChange(selRange)
+    }
 
     let from = -1, to = -1, typeOver = false, added: Node[] = []
     if (view.editable) {
@@ -230,11 +233,11 @@ export class DOMObserver {
     // the state
     if (from < 0 && newSel && view.input.lastFocus > Date.now() - 200 &&
         Math.max(view.input.lastTouch, view.input.lastClick.time) < Date.now() - 300 &&
-        selectionCollapsed(sel) && (readSel = selectionFromDOM(view)) &&
+        selectionCollapsed(selRange!) && (readSel = selectionFromDOM(view)) &&
         readSel.eq(Selection.near(view.state.doc.resolve(0), 1))) {
       view.input.lastFocus = 0
       selectionToDOM(view)
-      this.currentSelection.set(sel)
+      this.currentSelection.set(selRange!)
       view.scrollToSelection()
     } else if (from > -1 || newSel) {
       if (from > -1) {
@@ -247,8 +250,8 @@ export class DOMObserver {
       }
       this.handleDOMChange(from, to, typeOver, added)
       if (view.docView && view.docView.dirty) view.updateState(view.state)
-      else if (!this.currentSelection.eq(sel)) selectionToDOM(view)
-      this.currentSelection.set(sel)
+      else if (selRange && !this.currentSelection.eq(selRange)) selectionToDOM(view)
+      if (selRange) this.currentSelection.set(selRange)
     }
   }
 
