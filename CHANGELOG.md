@@ -1,3 +1,19 @@
+## 1.42.7 (2026-10-22)
+
+### Bug fixes
+
+Fix an issue where some kinds of changes inside inline nodes with content were inappropriately treated as backspace events.
+
+Fix some selection issues in a shadow root on Safari by working around the relevant browser bugs.
+
+Improve cursor motion across non-text in blocks that don't have the same text direction as the editor as a whole.
+
+Fix an issue where decoration sets with lots of node decorations inside a single parent would require quadratic time to update.
+
+Fix a regression in `posAtDOM` (and DOM selection reading) when the position is outside the nearest node's content DOM, but not directly in its outer element.
+
+Avoid a selection read in DOM flushing when the editor doesn't have focus.
+
 ## 1.42.6 (2026-09-25)
 
 ### Bug fixes
