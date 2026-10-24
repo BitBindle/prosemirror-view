@@ -1,3 +1,9 @@
+## 1.42.8 (2026-10-24)
+
+### Bug fixes
+
+Fix a regression since 1.42.6 that causes widgets that render as non-element nodes to no longer be wrapped, and document fragment widgets to be entirely dropped.
+
 ## 1.42.7 (2026-10-22)
 
 ### Bug fixes
