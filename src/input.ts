@@ -869,7 +869,8 @@ handlers.beforeinput = (view, _event: Event) => {
     view.domObserver.flushSoon()
     let {domChangeCount} = view.input
     setTimeout(() => {
-      if (view.input.domChangeCount != domChangeCount) return // Event already had some effect
+      if (view.input.domChangeCount != domChangeCount || view.domObserver.pendingRecords().length)
+        return // Event already had some effect
       // This bug tends to close the virtual keyboard, so we refocus
       view.dom.blur()
       view.focus()
