@@ -560,7 +560,7 @@ class WidgetViewDesc extends ViewDesc {
     })
     if (!widget.type.spec.raw) {
       let elt = isElt(dom) ? dom : document.createElement("span")
-      if (elt != dom) elt.appendChild(dom)
+      if (elt != dom) { elt.appendChild(dom); dom = elt }
       if (!elt.hasAttribute("contenteditable"))
         elt.contentEditable = "false"
       elt.classList.add("ProseMirror-widget")
