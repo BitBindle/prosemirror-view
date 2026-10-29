@@ -21,6 +21,7 @@ export class InputState {
   mouseDown: MouseDown | null = null
   lastKeyCode: number | null = null
   lastKeyCodeTime = 0
+  lastKeyDispatched = false
   lastClick = {time: 0, x: 0, y: 0, type: "", button: 0}
   lastSelectionOrigin: string | null = null
   lastSelectionTime = 0
@@ -104,12 +105,21 @@ export function dispatchEvent(view: EditorView, event: Event) {
     handlers[event.type](view, event)
 }
 
+export function dispatchKey(view: EditorView, event: KeyboardEvent | "Backspace" | "Enter") {
+  let {input} = view
+  if (input.lastKeyDispatched) return false
+  input.lastKeyDispatched = true
+  if (typeof event == "string") event = keyEvent(event == "Backspace" ? 8 : 13, event)
+  return view.someProp("handleKeyDown", f => f(view, event))
+}
+
 editHandlers.keydown = (view: EditorView, _event: Event) => {
   let event = _event as KeyboardEvent
   view.input.shiftKey = event.keyCode == 16 || event.shiftKey
   if (inOrNearComposition(view, event)) return
   view.input.lastKeyCode = event.keyCode
   view.input.lastKeyCodeTime = Date.now()
+  view.input.lastKeyDispatched = false
   // Suppress enter key events on Chrome Android, because those tend
   // to be part of a confused sequence of composition events fired,
   // and handling them eagerly tends to corrupt the input.
@@ -125,11 +135,11 @@ editHandlers.keydown = (view: EditorView, _event: Event) => {
     view.input.lastIOSEnter = now
     view.input.lastIOSEnterFallbackTimeout = setTimeout(() => {
       if (view.input.lastIOSEnter == now) {
-        view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")))
+        dispatchKey(view, "Enter")
         view.input.lastIOSEnter = 0
       }
     }, 200)
-  } else if (view.someProp("handleKeyDown", f => f(view, event)) || captureKeyDown(view, event)) {
+  } else if (dispatchKey(view, event) || captureKeyDown(view, event)) {
     event.preventDefault()
   } else {
     setSelectionOrigin(view, "key")
@@ -874,7 +884,7 @@ handlers.beforeinput = (view, _event: Event) => {
       // This bug tends to close the virtual keyboard, so we refocus
       view.dom.blur()
       view.focus()
-      if (view.someProp("handleKeyDown", f => f(view, keyEvent(8, "Backspace")))) return
+      if (dispatchKey(view, "Backspace")) return
       let {$cursor} = view.state.selection as TextSelection
       // Crude approximation of backspace behavior when no command handled it
       if ($cursor && $cursor.pos > 0) view.dispatch(view.state.tr.delete($cursor.pos - 1, $cursor.pos).scrollIntoView())

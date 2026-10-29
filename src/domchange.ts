@@ -2,9 +2,10 @@ import {Fragment, DOMParser, TagParseRule, Node, Mark, ResolvedPos} from "prosem
 import {TextSelection, Transaction} from "prosemirror-state"
 
 import {selectionBetween, selectionFromDOM, selectionToDOM} from "./selection"
-import {selectionCollapsed, keyEvent, DOMNode, isElt, contains} from "./dom"
+import {selectionCollapsed, DOMNode, isElt, contains} from "./dom"
 import * as browser from "./browser"
 import {EditorView} from "./index"
+import {dispatchKey} from "./input"
 
 // Note that all referencing and parsing is done with the
 // start-of-operation selection and document, since that's the one
@@ -88,7 +89,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
     if (newSel && !view.state.selection.eq(newSel)) {
       if (browser.chrome && browser.android &&
           view.input.lastKeyCode === 13 && Date.now() - 100 < view.input.lastKeyCodeTime &&
-          view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter"))))
+          dispatchKey(view, "Enter"))
         return
       let tr = view.state.tr.setSelection(newSel)
       if (origin == "pointer") tr.setMeta("pointer", true)
@@ -124,7 +125,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   if ((browser.ios && view.input.lastIOSEnter > Date.now() - 225 || browser.android) &&
       addedNodes.some(n => isElt(n) && !isInline.test(n.nodeName)) &&
       (!change || change.endA >= change.endB) &&
-      view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")))) {
+      dispatchKey(view, "Enter")) {
     view.input.lastIOSEnter = 0
     return
   }
@@ -181,7 +182,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   if (((browser.ios && view.input.lastIOSEnter > Date.now() - 225 &&
         (!inlineChange || addedNodes.some(n => n.nodeName == "DIV" || n.nodeName == "P"))) ||
        (!inlineChange && looksLikeEnter(parse.doc, $from.pos, $to.pos))) &&
-      view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")))) {
+      dispatchKey(view, "Enter")) {
     view.input.lastIOSEnter = 0
     return
   }
@@ -189,7 +190,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   if (view.state.selection.anchor > change.start &&
       (inlineChange ? change.endA > change.start && change.endB == change.start
         : looksLikeBlockJoin(doc, change.start, change.endA, $from, $to)) &&
-      view.someProp("handleKeyDown", f => f(view, keyEvent(8, "Backspace")))) {
+      dispatchKey(view, "Backspace")) {
     if (browser.android && browser.chrome) view.domObserver.suppressSelectionUpdates() // #820
     return
   }
@@ -212,7 +213,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
       parse.sel && parse.sel.anchor == parse.sel.head && parse.sel.head == change.endA) {
     change.endB -= 2
     $to = parse.doc.resolveNoCache(change.endB - parse.from)
-    setTimeout(() => view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter"))), 20)
+    setTimeout(() => dispatchKey(view, "Enter"), 20)
   }
 
   let chFrom = change.start, chTo = change.endA
