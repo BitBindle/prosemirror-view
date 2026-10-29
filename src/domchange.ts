@@ -212,9 +212,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
       parse.sel && parse.sel.anchor == parse.sel.head && parse.sel.head == change.endA) {
     change.endB -= 2
     $to = parse.doc.resolveNoCache(change.endB - parse.from)
-    setTimeout(() => {
-      view.someProp("handleKeyDown", function (f) { return f(view, keyEvent(13, "Enter")); })
-    }, 20)
+    setTimeout(() => view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter"))), 20)
   }
 
   let chFrom = change.start, chTo = change.endA
