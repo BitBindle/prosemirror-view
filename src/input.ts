@@ -107,7 +107,7 @@ export function dispatchEvent(view: EditorView, event: Event) {
 
 export function dispatchKey(view: EditorView, event: KeyboardEvent | "Backspace" | "Enter") {
   let {input} = view
-  if (input.lastKeyDispatched) return false
+  if (input.lastKeyDispatched || view.composing) return false
   input.lastKeyDispatched = true
   if (typeof event == "string") event = keyEvent(event == "Backspace" ? 8 : 13, event)
   return view.someProp("handleKeyDown", f => f(view, event))
