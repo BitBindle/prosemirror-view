@@ -1,4 +1,4 @@
-import {doc, strong, pre, h1, p, hr, schema} from "prosemirror-test-builder"
+import {doc, strong, em, pre, h1, p, hr, schema} from "prosemirror-test-builder"
 import {Plugin} from "prosemirror-state"
 import {Schema} from "prosemirror-model"
 import ist from "ist"
@@ -140,6 +140,21 @@ describe("EditorView draw", () => {
     let view = tempEditor({doc: doc(p(strong("one"), " two ", strong("three")))})
     view.dispatch(view.state.tr.removeMark(1, 4, schema.marks.strong))
     ist(view.dom.querySelectorAll("strong").length, 1)
+  })
+
+  it("reuses unchanged text across nested and sibling marks", () => {
+    let view = tempEditor({doc: doc(p("start", em("one", strong("two"), "three"), strong("four"), em("five")))})
+    let para = view.dom.firstChild!
+    let emDOM = para.childNodes[1], strongDOM = para.childNodes[2], lastDOM = para.childNodes[3]
+    let one = emDOM.firstChild, two = emDOM.childNodes[1].firstChild, three = emDOM.lastChild
+    let four = strongDOM.firstChild, five = lastDOM.firstChild
+    view.dispatch(view.state.tr.insertText("!", 1))
+    ist(view.dom.textContent, "!startonetwothreefourfive")
+    ist(para.childNodes[1].firstChild, one)
+    ist(para.childNodes[1].childNodes[1].firstChild, two)
+    ist(para.childNodes[1].lastChild, three)
+    ist(para.childNodes[2].firstChild, four)
+    ist(para.childNodes[3].firstChild, five)
   })
 
   it("doesn't redraw too much when marks are present", () => {

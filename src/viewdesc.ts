@@ -1449,7 +1449,7 @@ function preMatch(frag: Fragment, parentDesc: ViewDesc): {
   // The matched descs.
   matches: readonly ViewDesc[]
 } {
-  let curDesc = parentDesc, descI = curDesc.children.length
+  let curDesc = parentDesc, descI = curDesc.children.length, stack: number[] = []
   let fI = frag.childCount, matched = new Map, matches = []
   outer: while (fI > 0) {
     let desc
@@ -1457,6 +1457,7 @@ function preMatch(frag: Fragment, parentDesc: ViewDesc): {
       if (descI) {
         let next = curDesc.children[descI - 1]
         if (next instanceof MarkViewDesc) {
+          stack.push(descI - 1)
           curDesc = next
           descI = next.children.length
         } else {
@@ -1467,7 +1468,7 @@ function preMatch(frag: Fragment, parentDesc: ViewDesc): {
       } else if (curDesc == parentDesc) {
         break outer
       } else {
-        descI = curDesc.parent!.children.indexOf(curDesc)
+        descI = stack.pop()!
         curDesc = curDesc.parent!
       }
     }
