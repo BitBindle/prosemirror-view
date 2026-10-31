@@ -1,3 +1,17 @@
+## 1.42.9 (2026-10-31)
+
+### Bug fixes
+
+Avoid a crash in the workaround for dropped backspace events on Chrome Android.
+
+Fix an issue where `handleKeyDown` could be called multiple time for a single backspace press.
+
+Fix an issue where the editor could dispatch Enter or Backspace keys during composition.
+
+Remove an obsolete kludge that could interfere with the selection on focus.
+
+Fix an issue that could cause a selection change right after focus to be overwritten by the old selection.
+
 ## 1.42.8 (2026-10-24)
 
 ### Bug fixes
