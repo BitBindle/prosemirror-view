@@ -849,6 +849,15 @@ handlers.focus = view => {
     view.dom.classList.add("ProseMirror-focused")
     view.domObserver.start()
     view.focused = true
+    let startSel = view.domSelectionRange()
+    if (!view.domObserver.currentSelection.eq(startSel)) {
+      let {focusNode, focusOffset} = startSel
+      setTimeout(() => {
+        let newSel = view.domSelectionRange()
+        if (newSel.focusNode == focusNode && newSel.focusOffset == focusOffset && view.docView && view.hasFocus())
+          selectionToDOM(view)
+      }, 20)
+    }
   }
 }
 
