@@ -332,11 +332,15 @@ export class DecorationSet implements DecorationSource {
   private findInner(start: number, end: number, result: Decoration[], offset: number, predicate?: (spec: any) => boolean) {
     for (let i = 0; i < this.local.length; i++) {
       let span = this.local[i]
-      if (span.from <= end && span.to >= start && (!predicate || predicate(span.spec)))
+      // Spans are sorted by start position.
+      if (span.from > end) break
+      if (span.to >= start && (!predicate || predicate(span.spec)))
         result.push(span.copy(span.from + offset, span.to + offset))
     }
     for (let i = 0; i < this.children.length; i += 3) {
-      if ((this.children[i] as number) < end && (this.children[i + 1] as number) > start) {
+      // Children are sorted by start position.
+      if ((this.children[i] as number) >= end) break
+      if ((this.children[i + 1] as number) > start) {
         let childOff = (this.children[i] as number) + 1
         ;(this.children[i + 2] as DecorationSet).findInner(start - childOff, end - childOff,
                                                            result, offset + childOff, predicate)

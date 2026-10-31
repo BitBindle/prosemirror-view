@@ -171,6 +171,25 @@ describe("DecorationSet", () => {
       ist(arrayStr(set.find(2, 3)), "3-3, 1-2")
     })
 
+    it("includes all local decorations starting at the end of the range", () => {
+      let set = build(doc(p("abcdef")), {pos: 6}, {pos: 2, name: "X"}, {pos: 1},
+                      {pos: 2, name: "Y"}, {pos: 4})
+      ist(arrayStr(set.find(1, 2)), "1-1, 2-2, 2-2")
+      ist(set.find(1, 2, spec => spec.name == "Y").map(d => d.spec.name).join(), "Y")
+    })
+
+    it("finds decorations at a zero-width range", () => {
+      let set = build(doc(p("abcdef")), {from: 1, to: 3}, {pos: 3}, {from: 3, to: 5}, {pos: 6})
+      ist(arrayStr(set.find(3, 3)), "1-3, 3-3, 3-5")
+    })
+
+    it("finds nested decorations before a child starting at the range end", () => {
+      let set = build(doc(blockquote(p("a")), blockquote(p("b")), blockquote(p("c"))),
+                      {from: 2, to: 3}, {pos: 5}, {from: 7, to: 8}, {from: 12, to: 13})
+      ist(arrayStr(set.find(3, 5)), "5-5, 2-3")
+      ist(arrayStr(set.find(5, 5)), "5-5")
+    })
+
     it("returns the correct offset for deeply nested decorations", () => {
       let set = build(doc(blockquote(blockquote(p("a")))), {from: 3, to: 4})
       ist(arrayStr(set.find()), "3-4")
