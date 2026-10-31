@@ -86,6 +86,75 @@ describe("DecorationSet", () => {
     ist(str(set), "[]")
   })
 
+  describe("forChild", () => {
+    for (let count of [0, 1, 8, 31, 32, 33, 64]) {
+      it(`finds decorated children among gaps with ${count} child sets`, () => {
+        let paragraphs = [], decorations = []
+        for (let i = 0; i < count * 2 + 1; i++) {
+          paragraphs.push(p("abc"))
+          if (i % 2) decorations.push(Decoration.inline(i * 5 + 2, i * 5 + 3, {}, {name: String(i)}))
+        }
+        let d = doc(...paragraphs), set = DecorationSet.create(d, decorations)
+        d.forEach((node, offset, index) => {
+          let child = set.forChild(offset, node)
+          if (index % 2) {
+            let found = child.locals(node)
+            ist(arrayStr(found), "1-2")
+            ist(found[0].spec.name, String(index))
+            ist(child, set.children[(index - 1) / 2 * 3 + 2])
+          } else {
+            ist(child, DecorationSet.empty)
+          }
+        })
+      })
+    }
+
+    it("clips spanning inline decorations alongside child decorations", () => {
+      let paragraphs = [], decorations = []
+      for (let i = 0; i < 64; i++) {
+        paragraphs.push(p("abc"))
+        decorations.push(Decoration.inline(i * 5 + 2, i * 5 + 3, {}, {name: "child"}))
+      }
+      let d = doc(...paragraphs)
+      decorations.push(Decoration.inline(3, d.content.size - 3, {}, {name: "spanning"}))
+      let set = DecorationSet.create(d, decorations)
+      for (let index of [0, 32, 63]) {
+        let node = d.child(index), found: Decoration[] = []
+        set.forChild(index * 5, node).forEachSet(child => found.push(...child.find()))
+        let spanning = found.filter(dec => dec.spec.name == "spanning")
+        ist(arrayStr(spanning), index == 0 ? "2-3" : index == 63 ? "0-1" : "0-3")
+        ist(arrayStr(found.filter(dec => dec.spec.name == "child")), "1-2")
+      }
+    })
+
+    it("finds children after adding, removing, and mapping decorations", () => {
+      let paragraphs = [], decorations = []
+      for (let i = 0; i < 64; i++) {
+        paragraphs.push(p("abc"))
+        decorations.push(Decoration.inline(i * 5 + 2, i * 5 + 3, {}, {name: String(i)}))
+      }
+      let d = doc(...paragraphs), set = DecorationSet.create(d, decorations.slice(1))
+      set = set.add(d, [decorations[0]]).remove([decorations[32]])
+      let tr = new Transform(d).insert(0, p("new")).delete(5, 10)
+      set = set.map(tr.mapping, tr.doc)
+      tr.doc.forEach((node, offset, index) => {
+        let child = set.forChild(offset, node)
+        if (index == 0 || index == 32) {
+          ist(child, DecorationSet.empty)
+        } else {
+          let found = child.locals(node)
+          ist(arrayStr(found), "1-2")
+          ist(found[0].spec.name, String(index))
+        }
+      })
+    })
+
+    it("returns no decorations for a leaf node", () => {
+      let d = doc(p("abc")), set = build(d, {from: 2, to: 3})
+      ist(set.forChild(0, schema.nodes.horizontal_rule.create()), DecorationSet.empty)
+    })
+  })
+
   describe("find", () => {
     it("finds all when no arguments are given", () => {
       let set = build(doc(p("a"), p("b")), {from: 1, to: 2}, {pos: 3})

@@ -454,9 +454,18 @@ export class DecorationSet implements DecorationSource {
     if (node.isLeaf) return DecorationSet.empty
 
     let child, local: Decoration[] | undefined
-    for (let i = 0; i < this.children.length; i += 3) if ((this.children[i] as number) >= offset) {
-      if (this.children[i] == offset) child = this.children[i + 2] as DecorationSet
-      break
+    // Children are sorted triples of start, end, and decoration set.
+    let low = 0, high = this.children.length / 3
+    while (low < high) {
+      let mid = (low + high) >>> 1, index = mid * 3, start = this.children[index] as number
+      if (start < offset) {
+        low = mid + 1
+      } else if (start > offset) {
+        high = mid
+      } else {
+        child = this.children[index + 2] as DecorationSet
+        break
+      }
     }
     let start = offset + 1, end = start + node.content.size
     for (let i = 0; i < this.local.length; i++) {
