@@ -809,7 +809,7 @@ export class NodeViewDesc extends ViewDesc {
       } else if (compositionInChild && view.state.selection.from > off &&
                  view.state.selection.to < off + child.nodeSize &&
                  (compIndex = updater.findIndexWithChild(composition!.node)) > -1 &&
-                 updater.updateNodeAt(child, outerDeco, innerDeco, compIndex, view)) {
+                 updater.updateNodeAt(child, outerDeco, innerDeco, compIndex, view, off)) {
         // Updated the specific node that holds the composition
       } else if (updater.updateNextNode(child, outerDeco, innerDeco, view, i, off)) {
         // Could update an existing node to reflect this node
@@ -874,19 +874,20 @@ export class NodeViewDesc extends ViewDesc {
   }
 
   // If this desc must be updated to match the given node decoration,
-  // do so and return true.
-  update(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView) {
+  // do so and return true. pos is the position before the node, or -1
+  // for the document.
+  update(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView, pos: number) {
     if (this.dirty == NODE_DIRTY ||
         !node.sameMarkup(this.node)) return false
-    this.updateInner(node, outerDeco, innerDeco, view)
+    this.updateInner(node, outerDeco, innerDeco, view, pos)
     return true
   }
 
-  updateInner(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView) {
+  updateInner(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView, pos: number) {
     this.updateOuterDeco(outerDeco)
     this.node = node
     this.innerDeco = innerDeco
-    if (this.contentDOM) this.updateChildren(view, this.posAtStart)
+    if (this.contentDOM) this.updateChildren(view, pos + 1)
     this.dirty = NOT_DIRTY
   }
 
@@ -1014,16 +1015,16 @@ class CustomNodeViewDesc extends NodeViewDesc {
   // A custom `update` method gets to decide whether the update goes
   // through. If it does, and there's a `contentDOM` node, our logic
   // updates the children.
-  update(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView) {
+  update(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView, pos: number) {
     if (this.dirty == NODE_DIRTY) return false
     if (this.spec.update && (this.node.type == node.type || this.spec.multiType)) {
       let result = this.spec.update(node, outerDeco, innerDeco)
-      if (result) this.updateInner(node, outerDeco, innerDeco, view)
+      if (result) this.updateInner(node, outerDeco, innerDeco, view, pos)
       return result
     } else if (!this.contentDOM && !node.isLeaf) {
       return false
     } else {
-      return super.update(node, outerDeco, innerDeco, view)
+      return super.update(node, outerDeco, innerDeco, view, pos)
     }
   }
 
@@ -1294,10 +1295,11 @@ class ViewTreeUpdater {
     return true
   }
 
-  updateNodeAt(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, index: number, view: EditorView) {
+  updateNodeAt(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
+               index: number, view: EditorView, pos: number) {
     let child = this.top.children[index] as NodeViewDesc
     if (child.dirty == NODE_DIRTY && child.dom == child.contentDOM) child.dirty = CONTENT_DIRTY
-    if (!child.update(node, outerDeco, innerDeco, view)) return false
+    if (!child.update(node, outerDeco, innerDeco, view, pos)) return false
     this.destroyBetween(this.index, index)
     this.index++
     return true
@@ -1335,7 +1337,7 @@ class ViewTreeUpdater {
         let locked = this.isLocked(nextDOM) &&
             !(node.isText && next.node && next.node.isText && next.nodeDOM.nodeValue == node.text &&
               next.dirty != NODE_DIRTY && sameOuterDeco(outerDeco, next.outerDeco))
-        if (!locked && next.update(node, outerDeco, innerDeco, view)) {
+        if (!locked && next.update(node, outerDeco, innerDeco, view, pos)) {
           this.destroyBetween(this.index, i)
           if (next.dom != nextDOM) this.changed = true
           this.index++

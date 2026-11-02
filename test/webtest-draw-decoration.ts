@@ -41,6 +41,32 @@ function updateDeco(view: EditorView, add: readonly Decoration[] | null, remove?
 }
 
 describe("Decoration drawing", () => {
+  for (let custom of ["none", "contentDOM", "update"]) it(`reuses known positions with ${custom} node views`, () => {
+    let nodes = []
+    for (let i = 0; i < 40; i++) nodes.push(blockquote(p("paragraph " + i)))
+    let view = tempEditor({
+      doc: doc(...nodes),
+      nodeViews: custom == "none" ? {} : {blockquote() {
+        let dom = document.createElement("blockquote")
+        return {dom, contentDOM: dom, update: custom == "update" ? () => true : undefined}
+      }},
+      plugins: [decoPlugin([])]
+    })
+    let desc = (view.dom as any).pmViewDesc, lookups = 0
+    let posBeforeChild = desc.posBeforeChild
+    desc.posBeforeChild = function(child: any) {
+      lookups++
+      return posBeforeChild.call(this, child)
+    }
+    try {
+      updateDeco(view, [Decoration.inline(0, view.state.doc.content.size, {class: "updated"})])
+      ist(view.dom.querySelectorAll(".updated").length, 40)
+      ist(lookups < 10, true)
+    } finally {
+      desc.posBeforeChild = posBeforeChild
+    }
+  })
+
   it("draws inline decorations", () => {
     let view = tempEditor({doc: doc(p("foobar")),
                            plugins: [decoPlugin(["2-5-foo"])]})
@@ -328,6 +354,34 @@ describe("Decoration drawing", () => {
     view.dispatch(view.state.tr.setMeta("updateDecorations", {add: [make("3-widget")], remove: [w0]})
                   .insertText("c", 5))
     ist(view.dom.querySelector("p"), initialP)
+  })
+
+  it("uses the new position when adding a widget after a sibling changes size", () => {
+    for (let text of ["longer", ""]) {
+      let widget: Decoration | undefined
+      let createdAt: number | undefined, getWidgetPos: (() => number | undefined) | undefined
+      let view = tempEditor({
+        doc: doc(p("abc"), blockquote(p(em("def")))),
+        decorations(state) { return widget ? DecorationSet.create(state.doc, [widget]) : DecorationSet.empty }
+      })
+      let quote = view.dom.lastChild!, para = quote.firstChild!, mark = para.firstChild!
+      let tr = view.state.tr.insertText(text, 1, 4)
+      let pos = tr.doc.firstChild!.nodeSize + 3
+      widget = Decoration.widget(pos, (_view, getPos) => {
+        createdAt = getPos()
+        getWidgetPos = getPos
+        return document.createElement("button")
+      })
+      view.dispatch(tr)
+      ist(createdAt, pos)
+      ist(getWidgetPos!(), pos)
+      ist(view.dom.lastChild, quote)
+      ist(quote.firstChild, para)
+      ist(para.firstChild, mark)
+      ist(mark.childNodes[0].textContent, "d")
+      ist(mark.childNodes[1].nodeName, "BUTTON")
+      ist(mark.childNodes[2].textContent, "ef")
+    }
   })
 
   it("can add and remove inline style", () => {

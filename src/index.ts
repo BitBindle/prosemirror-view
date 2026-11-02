@@ -197,7 +197,7 @@ export class EditorView {
         // did write to the node.
         let chromeKludge = browser.chrome ? (this.trackWrites = this.domSelectionRange().focusNode) : null
         if (this.composing) this.input.compositionNode = findCompositionNode(this)
-        if (redraw || !this.docView.update(state.doc, outerDeco, innerDeco, this)) {
+        if (redraw || !this.docView.update(state.doc, outerDeco, innerDeco, this, -1)) {
           this.docView.updateOuterDeco(outerDeco)
           this.docView.destroy()
           this.docView = docViewDesc(state.doc, outerDeco, innerDeco, this.dom, this)
@@ -463,7 +463,7 @@ export class EditorView {
     destroyInput(this)
     this.destroyPluginViews()
     if (this.mounted) {
-      this.docView.update(this.state.doc, [], viewDecorations(this), this)
+      this.docView.update(this.state.doc, [], viewDecorations(this), this, -1)
       this.dom.textContent = ""
     } else if (this.dom.parentNode) {
       this.dom.parentNode.removeChild(this.dom)
