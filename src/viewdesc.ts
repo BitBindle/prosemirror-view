@@ -300,7 +300,7 @@ export class ViewDesc {
 
   // Find the desc for the node after the given pos, if any. (When a
   // parent node overrode rendering, there might not be one.)
-  descAt(pos: number): ViewDesc | undefined {
+  descAt(pos: number): NodeViewDesc | undefined {
     for (let i = 0, offset = 0; i < this.children.length; i++) {
       let child = this.children[i], end = offset + child.size
       if (offset == pos && end != offset) {
@@ -310,7 +310,7 @@ export class ViewDesc {
             if (inner.size) { child = inner; break }
           }
         }
-        return child
+        return child as NodeViewDesc
       }
       if (pos < end) return child.descAt(pos - offset - child.border)
       offset = end

@@ -7,6 +7,7 @@ import {captureKeyDown} from "./capturekeys"
 import {parseFromClipboard, serializeForClipboard} from "./clipboard"
 import {selectionBetween, selectionFromDOM} from "./selection"
 import {keyEvent, DOMNode, textNodeBefore, textNodeAfter, isElt, isText} from "./dom"
+import {focusPreventScroll} from "./domcoords"
 import {EditorView} from "./index"
 import {ViewDesc} from "./viewdesc"
 
@@ -251,18 +252,7 @@ function handleDoubleClick(view: EditorView, pos: number, inside: number, event:
 
 function handleTripleClick(view: EditorView, pos: number, inside: number, event: MouseEvent) {
   return runHandlerOnContext(view, "handleTripleClickOn", pos, inside, event) ||
-    view.someProp("handleTripleClick", f => f(view, pos, event)) ||
-    defaultTripleClick(view, inside, event)
-}
-
-function defaultTripleClick(view: EditorView, inside: number, event: MouseEvent) {
-  if (event.button != 0) return false
-  let selection = selectionForTripleClick(view, inside, true), doc = view.state.doc
-  if (!selection) return false
-  updateSelection(view, selection, "pointer")
-  if (selection instanceof TextSelection && doc.eq(view.state.doc))
-    view.input.mouseDown = new TripleClickDrag(view, selection)
-  return true
+    view.someProp("handleTripleClick", f => f(view, pos, event))
 }
 
 function selectionForTripleClick(view: EditorView, inside: number, selectNodes: boolean): Selection | null {
@@ -281,17 +271,69 @@ function selectionForTripleClick(view: EditorView, inside: number, selectNodes: 
   return null
 }
 
-function forceDOMFlush(view: EditorView) {
-  return endComposition(view)
+let wordRE = /[\w\u00a1-\uffff]+/g
+try { wordRE = new RegExp("(?:\\p{L}|\\p{N})+", "gu") } catch {}
+
+function getWordAt(doc: Node, pos: number) {
+  let $pos = doc.resolve(pos)
+  let parent = $pos.node(), index = $pos.index()
+  let context = "", from = $pos.posAtIndex(index), to = from
+  for (let i = index; i > 0; i--) {
+    let prev = parent.child(i - 1)
+    if (!prev.isText) break
+    context = prev.text + context
+    from -= prev.nodeSize
+    if (from < pos - 50) break
+  }
+  for (let i = index; i < parent.childCount; i++) {
+    let next = parent.child(i)
+    if (!next.isText) break
+    context += next.text
+    to += next.nodeSize
+    if (to > pos + 50) break
+  }
+
+  wordRE.lastIndex = 0
+  let lastBefore = from, firstAfter = to, found: {start: number, end: number, word: string} | undefined
+  for (let m; m = wordRE.exec(context);) {
+    let start = m.index + from, end = start + m[0].length
+    if (end < pos) {
+      lastBefore = end
+    } else {
+      if (start > pos) firstAfter = start
+      else found = {start, end, word: m[0]}
+      break
+    }
+  }
+
+  if (found) {
+    if ((Intl as any).Segmenter) {
+      for (let segment of new (Intl as any).Segmenter(undefined, {granularity: "word"}).segment(found.word)) {
+        let start = segment.index + from, end = start + segment.segment.length
+        if (segment.isWordLike && start <= pos && end >= pos)
+          return TextSelection.create(doc, start, end)
+      }
+    }
+    return TextSelection.create(doc, found.start, found.end)
+  }
+
+  let before = context.slice(lastBefore - from, pos - from), after = context.slice(pos - from, firstAfter - from)
+  let nonSpaceBefore = /\S*$/.exec(before)![0].length, nonSpaceAfter = /^\S*/.exec(after)![0].length
+  if (nonSpaceBefore || nonSpaceAfter)
+    return TextSelection.create(doc, pos - nonSpaceBefore, pos + nonSpaceAfter)
+  let spaceBefore = /\s*$/.exec(before)![0].length, spaceAfter = /^\s*/.exec(after)![0].length
+  return TextSelection.create(doc, pos - spaceBefore, pos + spaceAfter)
 }
 
 const selectNodeModifier: keyof MouseEvent = browser.mac ? "metaKey" : "ctrlKey"
 
 handlers.mousedown = (view, _event) => {
-  let event = _event as MouseEvent
+  let event = _event as MouseEvent, now = Date.now()
   view.input.shiftKey = event.shiftKey
-  let flushed = forceDOMFlush(view)
-  let now = Date.now(), type = "singleClick"
+  if (view.input.lastTouch > now - 500) return false // Ignore touch interaction
+  endComposition(view)
+
+  let type = "singleClick"
   if (now - view.input.lastClick.time < 500 && isNear(event, view.input.lastClick) && !event[selectNodeModifier] &&
       view.input.lastClick.button == event.button) {
     if (view.input.lastClick.type == "singleClick") type = "doubleClick"
@@ -304,182 +346,163 @@ handlers.mousedown = (view, _event) => {
   let pos = view.posAtCoords(eventCoords(event))
   if (!pos) return
 
-  if (type == "singleClick") {
-    view.input.mouseDown = new LeftMouseDown(view, pos, event, !!flushed)
-  } else if ((type == "doubleClick" ? handleDoubleClick : handleTripleClick)(view, pos.pos, pos.inside, event)) {
+
+  if (event.button == 0) {
+    if (!view.hasFocus()) {
+      focusPreventScroll(view.dom)
+      let active = view.root.activeElement
+      if (active && !active.contains(view.dom)) (active as HTMLElement).blur()
+    }
+    view.input.mouseDown = new MouseDown(view, pos, event, type)
+    view.input.mouseDown.start()
     event.preventDefault()
   } else {
     setSelectionOrigin(view, "pointer")
   }
 }
 
+class MouseDown {
+  startDoc: Node
+  // If, on normal click, we should try to select a node
+  selectNode: boolean
+  // Information about the node that this may drag
+  mightDrag: {node: Node, elt: Element | undefined, pos: number, addAttr: boolean} | boolean
+  lastPos: number = -1
 
-abstract class MouseDown {
-  mightDrag: {node: Node, pos: number, addAttr: boolean, setUneditable: boolean} | null = null
+  constructor(
+    readonly view: EditorView,
+    readonly startPos: {pos: number, inside: number},
+    readonly event: MouseEvent,
+    readonly type: string // single/double/tripleClick
+  ) {
+    this.startDoc = view.state.doc
+    this.selectNode = !!event[selectNodeModifier]
 
-  constructor(readonly view: EditorView) {
+    let targetNode: Node, targetPos
+    if (startPos.inside > -1) {
+      targetNode = view.state.doc.nodeAt(startPos.inside)!
+      targetPos = startPos.inside
+    } else {
+      let $pos = view.state.doc.resolve(startPos.pos)
+      targetNode = $pos.parent
+      targetPos = $pos.depth ? $pos.before() : 0
+    }
+
+    let {selection} = view.state
+    if (targetNode.type.spec.draggable && targetNode.type.spec.selectable !== false ||
+               selection instanceof NodeSelection && selection.from <= targetPos && selection.to > targetPos) {
+      let elt = view.docView.descAt(targetPos)?.nodeDOM as HTMLElement | undefined
+      this.mightDrag = {
+        node: targetNode,
+        elt,
+        pos: targetPos,
+        addAttr: !!elt?.draggable
+      }
+      if (elt && this.mightDrag.addAttr) {
+        view.domObserver.stop()
+        elt.draggable = true
+        view.domObserver.start()
+      }
+    } else {
+      this.mightDrag = isInSelection(view, event)
+    }
+
     view.root.addEventListener("mouseup", this.up = this.up.bind(this) as any)
     view.root.addEventListener("mousemove", this.move = this.move.bind(this) as any)
   }
 
-  up(event: MouseEvent) {
-    this.done()
-  }
-
-  move(event: MouseEvent) {
-    if (event.buttons == 0) this.done()
+  start() {
+    if (!this.mightDrag) {
+      if (this.maybeRunHandler(this.startPos, this.event)) {
+        this.event.preventDefault()
+        this.done()
+      } else {
+        this.select(this.startPos, true)
+      }
+    }
   }
 
   done() {
     this.view.root.removeEventListener("mouseup", this.up as any)
     this.view.root.removeEventListener("mousemove", this.move as any)
     if (this.view.input.mouseDown == this) this.view.input.mouseDown = null
-  }
-}
-
-class LeftMouseDown extends MouseDown {
-  startDoc: Node
-  selectNode: boolean
-  allowDefault: boolean
-  target: HTMLElement | null
-
-  constructor(
-    view: EditorView,
-    readonly pos: {pos: number, inside: number},
-    readonly event: MouseEvent,
-    readonly flushed: boolean
-  ) {
-    super(view)
-    this.startDoc = view.state.doc
-    this.selectNode = !!event[selectNodeModifier]
-    this.allowDefault = event.shiftKey
-
-    let targetNode: Node, targetPos
-    if (pos.inside > -1) {
-      targetNode = view.state.doc.nodeAt(pos.inside)!
-      targetPos = pos.inside
-    } else {
-      let $pos = view.state.doc.resolve(pos.pos)
-      targetNode = $pos.parent
-      targetPos = $pos.depth ? $pos.before() : 0
-    }
-
-    const target = flushed ? null : event.target as HTMLElement
-    const targetDesc = target ? view.docView.nearestDesc(target, true) : null
-    this.target = targetDesc && isElt(targetDesc.nodeDOM) ? targetDesc.nodeDOM : null
-
-    let {selection} = view.state
-    if (event.button == 0 &&
-        (targetNode.type.spec.draggable && targetNode.type.spec.selectable !== false ||
-         selection instanceof NodeSelection && selection.from <= targetPos && selection.to > targetPos))
-      this.mightDrag = {
-        node: targetNode,
-        pos: targetPos,
-        addAttr: !!(this.target && !this.target.draggable),
-        setUneditable: !!(this.target && browser.gecko && !this.target.hasAttribute("contentEditable"))
-      }
-
-    if (this.target && this.mightDrag && (this.mightDrag.addAttr || this.mightDrag.setUneditable)) {
+    if (typeof this.mightDrag == "object" && this.mightDrag.addAttr) {
       this.view.domObserver.stop()
-      if (this.mightDrag.addAttr) this.target.draggable = true
-      if (this.mightDrag.setUneditable)
-        setTimeout(() => {
-          if (this.view.input.mouseDown == this) this.target!.setAttribute("contentEditable", "false")
-        }, 20)
+      this.mightDrag.elt!.removeAttribute("draggable")
       this.view.domObserver.start()
     }
-
-    setSelectionOrigin(view, "pointer")
   }
 
-  done() {
-    super.done()
-    if (this.mightDrag && this.target) {
-      this.view.domObserver.stop()
-      if (this.mightDrag.addAttr) this.target.removeAttribute("draggable")
-      if (this.mightDrag.setUneditable) this.target.removeAttribute("contentEditable")
-      this.view.domObserver.start()
-    }
+  maybeRunHandler(pos: {pos: number, inside: number}, event: MouseEvent) {
+    let handler = this.type == "singleClick" ? handleSingleClick
+      : this.type == "doubleClick" ? handleDoubleClick : handleTripleClick
+    return handler(this.view, pos.pos, pos.inside, event, this.selectNode)
   }
 
   up(event: MouseEvent) {
     this.done()
 
-    if (!this.view.dom.contains(event.target as HTMLElement))
-      return
+    if (!this.view.dom.contains(event.target as HTMLElement)) return
 
-    let pos: {pos: number, inside: number} | null = this.pos
+    let pos: {pos: number, inside: number} | null = this.startPos
     if (this.view.state.doc != this.startDoc) pos = this.view.posAtCoords(eventCoords(event))
+    if (!pos) return
 
-    this.updateAllowDefault(event)
-    if (this.allowDefault || !pos) {
-      setSelectionOrigin(this.view, "pointer")
-    } else if (handleSingleClick(this.view, pos.pos, pos.inside, event, this.selectNode)) {
-      event.preventDefault()
-    } else if (event.button == 0 &&
-               (this.flushed ||
-                // Safari ignores clicks on draggable elements
-                (browser.safari && this.mightDrag && !this.mightDrag.node.isAtom) ||
-                // Chrome will sometimes treat a node selection as a
-                // cursor, but still report that the node is selected
-                // when asked through getSelection. You'll then get a
-                // situation where clicking at the point where that
-                // (hidden) cursor is doesn't change the selection, and
-                // thus doesn't get a reaction from ProseMirror. This
-                // works around that.
-                (browser.chrome && !this.view.state.selection.visible &&
-                 Math.min(Math.abs(pos.pos - this.view.state.selection.from),
-                          Math.abs(pos.pos - this.view.state.selection.to)) <= 2))) {
-      updateSelection(this.view, Selection.near(this.view.state.doc.resolve(pos.pos)), "pointer")
-      event.preventDefault()
-    } else {
-      setSelectionOrigin(this.view, "pointer")
+    if (this.mightDrag) {
+      this.maybeRunHandler(pos, event) || this.select(pos, true)
     }
+    event.preventDefault()
   }
 
   move(event: MouseEvent) {
-    this.updateAllowDefault(event)
-    setSelectionOrigin(this.view, "pointer")
-    super.move(event)
-  }
-
-  updateAllowDefault(event: MouseEvent) {
-    if (!this.allowDefault && (Math.abs(this.event.x - event.clientX) > 4 ||
-        Math.abs(this.event.y - event.clientY) > 4))
-      this.allowDefault = true
-  }
-}
-
-class TripleClickDrag extends MouseDown {
-  startDoc: Node
-
-  constructor(view: EditorView, readonly startSelection: TextSelection) {
-    super(view)
-    this.startDoc = view.state.doc
-  }
-
-  move(event: MouseEvent) {
-    if (event.buttons == 0 || this.view.isDestroyed || !this.view.state.doc.eq(this.startDoc)) {
+    if (event.buttons == 0) {
       this.done()
       return
     }
-
-    event.preventDefault()
-    setSelectionOrigin(this.view, "pointer")
-
-    let pos = this.view.posAtCoords(eventCoords(event))
-    let target = pos && selectionForTripleClick(this.view, pos.inside, false)
-    if (!target) return
-
-    let {doc} = this.view.state, start = this.startSelection
-    let [anchor, head] = target.from < start.from ? [start.to, target.from] : [start.from, target.to]
-    updateSelection(this.view, TextSelection.create(doc, anchor, head), "pointer")
+    if (this.mightDrag &&
+        (Math.abs(this.event.x - event.clientX) > 4 || Math.abs(this.event.y - event.clientY) > 4))
+      this.mightDrag = false
+    if (!this.mightDrag) {
+      let pos = this.view.posAtCoords(eventCoords(event))
+      if (pos) this.select(pos, false)
+    }
   }
+
+  select(pos: {pos: number, inside: number}, first: boolean) {
+    if (pos.pos == this.lastPos) return
+    this.lastPos = pos.pos
+
+    let range = this.type == "singleClick" ? TextSelection.create(this.view.state.doc, pos.pos)
+      : this.type == "doubleClick" ? getWordAt(this.view.state.doc, pos.pos)
+      : selectionForTripleClick(this.view, pos.inside, first)
+
+    // FIXME combine, extend
+    // let {doc} = this.view.state, start = this.startSelection
+    // let [anchor, head] = target.from < start.from ? [start.to, target.from] : [start.from, target.to]
+    // updateSelection(this.view, TextSelection.create(doc, anchor, head), "pointer")
+
+    if (range && !range.eq(this.view.state.selection))
+      this.view.dispatch(this.view.state.tr.setSelection(range).setMeta("pointer", true).scrollIntoView())
+  }
+}
+
+function isInSelection(view: EditorView, event: MouseEvent) {
+  let {selection} = view.state
+  if (selection.empty) return false
+  let sel = view.domSelection()
+  if (!sel || sel.rangeCount == 0) return true
+  let rects = sel.getRangeAt(0).getClientRects()
+  for (let i = 0; i < rects.length; i++) {
+    let rect = rects[i]
+    if (rect.left <= event.clientX && rect.right >= event.clientX &&
+      rect.top <= event.clientY && rect.bottom >= event.clientY) return true
+  }
+  return false
 }
 
 handlers.touchstart = view => {
   view.input.lastTouch = Date.now()
-  forceDOMFlush(view)
+  endComposition(view)
   setSelectionOrigin(view, "pointer")
 }
 
@@ -488,7 +511,7 @@ handlers.touchmove = view => {
   setSelectionOrigin(view, "pointer")
 }
 
-handlers.contextmenu = view => forceDOMFlush(view)
+handlers.contextmenu = view => endComposition(view)
 
 function inOrNearComposition(view: EditorView, event: Event) {
   if (view.composing) return true
@@ -615,9 +638,7 @@ export function endComposition(view: EditorView, restarting = false) {
       view.dispatch(view.state.tr.deleteSelection())
     else
       view.updateState(view.state)
-    return true
   }
-  return false
 }
 
 function captureCopy(view: EditorView, dom: HTMLElement) {
@@ -744,7 +765,7 @@ handlers.dragstart = (view, _event) => {
   let node: undefined | NodeSelection
   if (pos && pos.pos >= sel.from && pos.pos <= (sel instanceof NodeSelection ? sel.to - 1: sel.to)) {
     // In selection
-  } else if (mouseDown && mouseDown.mightDrag) {
+  } else if (mouseDown && typeof mouseDown.mightDrag == "object") {
     node = NodeSelection.create(view.state.doc, mouseDown.mightDrag.pos)
   } else if (event.target && isElt(event.target as HTMLElement)) {
     let desc = view.docView.nearestDesc(event.target as HTMLElement, true)

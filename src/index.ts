@@ -398,7 +398,7 @@ export class EditorView {
   /// immediately overriden by the editor as it redraws the node.
   nodeDOM(pos: number): DOMNode | null {
     let desc = this.docView.descAt(pos)
-    return desc ? (desc as NodeViewDesc).nodeDOM : null
+    return desc ? desc.nodeDOM : null
   }
 
   /// Find the document position that corresponds to a given DOM
