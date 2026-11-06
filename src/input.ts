@@ -255,8 +255,7 @@ function handleTripleClick(view: EditorView, pos: number, inside: number, event:
     view.someProp("handleTripleClick", f => f(view, pos, event))
 }
 
-function selectionForTripleClick(view: EditorView, inside: number, selectNodes: boolean): Selection | null {
-  let doc = view.state.doc
+function selectionForTripleClick(doc: Node, inside: number, selectNodes: boolean): Selection | null {
   if (inside == -1) return doc.inlineContent ? TextSelection.create(doc, 0, doc.content.size) : null
 
   let $pos = doc.resolve(inside)
@@ -346,16 +345,14 @@ handlers.mousedown = (view, _event) => {
   let pos = view.posAtCoords(eventCoords(event))
   if (!pos) return
 
-
   if (event.button == 0) {
     if (!view.hasFocus()) {
       focusPreventScroll(view.dom)
       let active = view.root.activeElement
       if (active && !active.contains(view.dom)) (active as HTMLElement).blur()
     }
-    view.input.mouseDown = new MouseDown(view, pos, event, type)
-    view.input.mouseDown.start()
-    event.preventDefault()
+    let mouseDown = view.input.mouseDown = new MouseDown(view, pos, event, type)
+    mouseDown.start()
   } else {
     setSelectionOrigin(view, "pointer")
   }
@@ -365,9 +362,21 @@ class MouseDown {
   startDoc: Node
   // If, on normal click, we should try to select a node
   selectNode: boolean
+  // True if this is a shift selection
+  extend: boolean
   // Information about the node that this may drag
   mightDrag: {node: Node, elt: Element | undefined, pos: number, addAttr: boolean} | boolean
   lastPos: number = -1
+
+  // Anchor for the selection. With shift held, this will be the
+  // original start selection. Otherwise, it'll be the selection
+  // created for the initial position.
+  anchorRange: {from: number, to: number} | null = null
+  // If the document changes during selection, we try to reconstruct
+  // an anchor from the (document-relative) coordinates of the old
+  // one.
+  anchorDoc: Node
+  anchorOffset: {x: number, y: number}
 
   constructor(
     readonly view: EditorView,
@@ -377,6 +386,20 @@ class MouseDown {
   ) {
     this.startDoc = view.state.doc
     this.selectNode = !!event[selectNodeModifier]
+    this.extend = event.shiftKey
+
+    this.anchorDoc = this.startDoc
+    let startBase = docBase(view)
+    if (this.extend) {
+      let sel = view.state.selection
+      this.anchorRange = sel instanceof NodeSelection ? {from: sel.from, to: sel.to} : {from: sel.anchor, to: sel.anchor}
+      let rect = sel instanceof NodeSelection ? (view.nodeDOM(sel.from) as HTMLElement).getBoundingClientRect()
+        : view.coordsAtPos(sel.anchor)
+      this.anchorOffset = {x: (rect.left + rect.right) / 2 - startBase.x,
+                           y: (rect.top + rect.bottom) / 2 - startBase.y}
+    } else {
+      this.anchorOffset = {x: event.clientX - startBase.x, y: event.clientY - startBase.y}
+    }
 
     let targetNode: Node, targetPos
     if (startPos.inside > -1) {
@@ -389,8 +412,8 @@ class MouseDown {
     }
 
     let {selection} = view.state
-    if (targetNode.type.spec.draggable && targetNode.type.spec.selectable !== false ||
-               selection instanceof NodeSelection && selection.from <= targetPos && selection.to > targetPos) {
+    if (type == "singleClick" && targetNode.type.spec.draggable && targetNode.type.spec.selectable !== false ||
+        selection instanceof NodeSelection && selection.from <= targetPos && selection.to > targetPos) {
       let elt = view.docView.descAt(targetPos)?.nodeDOM as HTMLElement | undefined
       this.mightDrag = {
         node: targetNode,
@@ -404,7 +427,7 @@ class MouseDown {
         view.domObserver.start()
       }
     } else {
-      this.mightDrag = isInSelection(view, event)
+      this.mightDrag = type == "singleClick" && isInSelection(view, event)
     }
 
     view.root.addEventListener("mouseup", this.up = this.up.bind(this) as any)
@@ -413,12 +436,16 @@ class MouseDown {
 
   start() {
     if (!this.mightDrag) {
+      // Gestures that cannot start a drag run their initial effect
+      // immediately, and stop the event. (Others wait until mousemove
+      // or mouseup.)
       if (this.maybeRunHandler(this.startPos, this.event)) {
         this.event.preventDefault()
         this.done()
       } else {
         this.select(this.startPos, true)
       }
+      this.event.preventDefault()
     }
   }
 
@@ -466,24 +493,60 @@ class MouseDown {
       let pos = this.view.posAtCoords(eventCoords(event))
       if (pos) this.select(pos, false)
     }
+    event.preventDefault()
   }
 
   select(pos: {pos: number, inside: number}, first: boolean) {
     if (pos.pos == this.lastPos) return
     this.lastPos = pos.pos
 
-    let range = this.type == "singleClick" ? TextSelection.create(this.view.state.doc, pos.pos)
-      : this.type == "doubleClick" ? getWordAt(this.view.state.doc, pos.pos)
-      : selectionForTripleClick(this.view, pos.inside, first)
+    let {doc} = this.view.state
+    let selection = this.type == "singleClick" ? clickedRange(doc, pos)
+      : this.type == "doubleClick" ? getWordAt(doc, pos.pos)
+      : selectionForTripleClick(doc, pos.inside, first)
+    if (!selection) return
 
-    // FIXME combine, extend
-    // let {doc} = this.view.state, start = this.startSelection
-    // let [anchor, head] = target.from < start.from ? [start.to, target.from] : [start.from, target.to]
-    // updateSelection(this.view, TextSelection.create(doc, anchor, head), "pointer")
+    if (first && !this.extend) {
+      this.anchorRange = selection
+    } else if (!first || this.extend) {
+      if (!doc.eq(this.anchorDoc)) this.restoreAnchor()
+      if (this.anchorRange && this.anchorRange.from < selection.from)
+        selection = TextSelection.between(doc.resolve(this.anchorRange.from), doc.resolve(selection.to))
+      else if (this.anchorRange && this.anchorRange.to > selection.to)
+        selection = TextSelection.between(doc.resolve(this.anchorRange.to), doc.resolve(selection.from))
+    }
 
-    if (range && !range.eq(this.view.state.selection))
-      this.view.dispatch(this.view.state.tr.setSelection(range).setMeta("pointer", true).scrollIntoView())
+    if (!selection.eq(this.view.state.selection))
+      this.view.dispatch(this.view.state.tr.setSelection(selection).setMeta("pointer", true).scrollIntoView())
   }
+
+  restoreAnchor() {
+    let base = docBase(this.view)
+    let pos = this.view.posAtCoords({left: this.anchorOffset.x + base.x, top: this.anchorOffset.y + base.y})
+    if (!pos) {
+      this.anchorRange = null
+    } else {
+      let {doc} = this.view.state
+      this.anchorRange = this.type == "singleClick" ? clickedRange(doc, pos)
+        : this.type == "doubleClick" ? getWordAt(doc, pos.pos)
+        : selectionForTripleClick(doc, pos.inside, false)
+      this.anchorDoc = this.view.state.doc
+    }
+  }
+}
+
+function docBase(view: EditorView) {
+  let rect = view.dom.getBoundingClientRect()
+  return {x: rect.left - view.dom.scrollLeft, y: rect.top - view.dom.scrollTop}
+}
+
+function clickedRange(doc: Node, pos: {pos: number, inside: number}) {
+  if (pos.inside > -1) {
+    let target = doc.nodeAt(pos.inside)!
+    if (target.isAtom && NodeSelection.isSelectable(target))
+      return NodeSelection.create(doc, pos.inside)
+  }
+  return TextSelection.near(doc.resolve(pos.pos))
 }
 
 function isInSelection(view: EditorView, event: MouseEvent) {
