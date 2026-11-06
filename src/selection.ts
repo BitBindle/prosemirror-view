@@ -2,12 +2,177 @@ import {TextSelection, NodeSelection, Selection} from "prosemirror-state"
 import {ResolvedPos} from "prosemirror-model"
 
 import * as browser from "./browser"
-import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed, isElt, contains} from "./dom"
+import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed, isElt, isText,
+        contains, DOMNode, DOMSelectionRange, DOMSelection, deepActiveElement} from "./dom"
 import {EditorView} from "./index"
-import {NodeViewDesc} from "./viewdesc"
+import {ViewDesc, NodeViewDesc, CustomNodeViewDesc} from "./viewdesc"
 
-export function selectionFromDOM(view: EditorView, origin: string | null = null) {
-  let domSel = view.domSelectionRange(), doc = view.state.doc
+class StoredDOMSel implements DOMSelectionRange {
+  constructor(readonly anchorNode: Node | null,
+              readonly anchorOffset: number,
+              readonly focusNode: Node | null,
+              readonly focusOffset: number) {}
+
+  static from(range: DOMSelectionRange) {
+    if (range instanceof StoredDOMSel) return range
+    return new StoredDOMSel(range.anchorNode, range.anchorOffset, range.focusNode, range.focusOffset)
+  }
+
+  static null = new StoredDOMSel(null, 0, null, 0)
+
+  eq(sel: DOMSelectionRange) {
+    return sel.anchorNode == this.anchorNode && sel.anchorOffset == this.anchorOffset &&
+      sel.focusNode == this.focusNode && sel.focusOffset == this.focusOffset
+  }
+}
+
+// Tracks the relation between the DOM selection and the editor state
+// selection. Caches the current selection range for cheap access.
+//
+// Will read the DOM selection state on selectionchange events and
+// when explicitly synced. Not guaranteed to hold the _current_ DOM
+// selection unless you are on a code path where you know it was
+// synced. So for one-off event handlers, it's safer to use
+// `domSel.readRange()` (fetches the range from the DOM), whereas in
+// things like the DOM flush logic, `domSel.range` is safe and cheap
+// to use.
+export class DOMSelState {
+  // The last read selection range. Updated by `read`, `sync`,
+  // `ignore`, and `clear`. Only means anything when `active` is true.
+  range = StoredDOMSel.null
+  // Indicates whether the editor has focus and selection
+  active = false
+  // True when we are active and the current range has been synced
+  // with the state selection
+  synced = false
+  suppress = false
+
+  constructor(readonly view: EditorView) {
+    this.onSelectionChange = this.onSelectionChange.bind(this)
+  }
+
+  connect() {
+    this.view.dom.ownerDocument.addEventListener("selectionchange", this.onSelectionChange)
+    this.read()
+  }
+
+  disconnect() {
+    this.view.dom.ownerDocument.removeEventListener("selectionchange", this.onSelectionChange)
+    this.active = false
+    this.range = StoredDOMSel.null
+  }
+
+  suppressChanges() {
+    this.suppress = true
+    setTimeout(() => this.suppress = false, 50)
+  }
+
+  onSelectionChange() {
+    if (this.suppress && this.view.hasFocus()) return this.sync()
+    if (this.read()) this.view.domObserver.flush(false)
+  }
+
+  // Reads the active range from the DOM, if any.
+  readRange(): DOMSelectionRange {
+    let {view} = this
+    let sel: DOMSelection | null | false = view.dom.isConnected !== false && view.domSelection()
+    if (!sel) return StoredDOMSel.null
+    if (browser.safari && view.root.nodeType === 11 && deepActiveElement(view.dom.ownerDocument) == view.dom)
+      return safariShadowSelectionRange(view, sel) || sel
+    return sel
+  }
+
+  read() {
+    let sel = hasFocusAndSelection(this.view)
+    if (!sel) {
+      this.active = false
+      this.range = StoredDOMSel.null
+      return
+    }
+    this.active = true
+    if (this.range.eq(sel)) return false
+    this.range = StoredDOMSel.from(sel)
+    this.synced = false
+    return true
+  }
+
+  // Sync the DOM selection to the state selection
+  sync(force?: boolean) {
+    let {view} = this
+    syncNodeSelection(view, view.state.selection)
+
+    let doSync = editorOwnsSelection(view)
+    // Need to delay selection normalization during a native selection
+    // drag on Chrome, or it will cause further dragging to glitch.
+    let mouseDown = view.input.mouseDown
+    if (doSync && !force && mouseDown) {
+      let domSel = this.readRange()
+      if (domSel.anchorNode && this.active && this.range.eq(domSel) &&
+          anchorInRightPlace(view, domSel) && mouseDown.delaySelUpdate()) {
+        doSync = false
+      }
+    }
+    if (doSync) {
+      selectionToDOM(view, force)
+      this.synced = true
+    }
+    this.range = StoredDOMSel.from(this.readRange())
+  }
+
+  ignore(sel: DOMSelectionRange = this.readRange()) {
+    this.range = StoredDOMSel.from(sel)
+    this.synced = true
+  }
+
+  // Called when the editor is blurred
+  deactivate() {
+    this.range = StoredDOMSel.null
+    this.active = this.synced = false
+  }
+}
+
+// Used to work around the fact that is is rather hard to get the
+// selection in a shadow root in Safari.
+function safariShadowSelectionRange(view: EditorView, selection: DOMSelection): DOMSelectionRange | null {
+  if ((selection as any).getComposedRanges) {
+    let range = (selection as any).getComposedRanges(view.root)[0] as StaticRange
+    if (range) return rangeToSelectionRange(view, range)
+  }
+
+  let found: StaticRange | undefined
+  function read(event: InputEvent) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    found = event.getTargetRanges()[0]
+  }
+
+  // Because Safari (at least in 2018-2022) doesn't provide regular
+  // access to the selection inside a shadowRoot, we have to perform a
+  // ridiculous hack to get at it—using `execCommand` to trigger a
+  // `beforeInput` event so that we can read the target range from the
+  // event.
+  view.dom.addEventListener("beforeinput", read, true)
+  document.execCommand("indent")
+  view.dom.removeEventListener("beforeinput", read, true)
+
+  return found ? rangeToSelectionRange(view, found) : null
+}
+
+function rangeToSelectionRange(view: EditorView, range: StaticRange) {
+  let anchorNode = range.startContainer, anchorOffset = range.startOffset
+  let focusNode = range.endContainer, focusOffset = range.endOffset
+
+  let currentAnchor = view.domAtPos(view.state.selection.anchor)
+  // Since such a range doesn't distinguish between anchor and head,
+  // use a heuristic that flips it around if its end matches the
+  // current anchor.
+  if (isEquivalentPosition(currentAnchor.node, currentAnchor.offset, focusNode, focusOffset))
+    [anchorNode, anchorOffset, focusNode, focusOffset] = [focusNode, focusOffset, anchorNode, anchorOffset]
+  return new StoredDOMSel(anchorNode, anchorOffset, focusNode, focusOffset)
+}
+
+export function selectionFromDOM(view: EditorView, domSel: DOMSelectionRange, origin: string | null = null) {
+  let doc = view.state.doc
   if (!domSel.focusNode) return null
   let nearestDesc = view.docView.nearestDesc(domSel.focusNode), inWidget = nearestDesc && nearestDesc.size == 0
   let head = view.docView.posFromDOM(domSel.focusNode, domSel.focusOffset, 1)
@@ -63,34 +228,14 @@ export function selectionFromDOM(view: EditorView, origin: string | null = null)
 
 function editorOwnsSelection(view: EditorView) {
   return view.editable ? view.hasFocus() :
-    hasSelection(view) && document.activeElement && document.activeElement.contains(view.dom)
+    hasSelection(view, view.domSel.readRange()) && (!document.activeElement || document.activeElement.contains(view.dom))
 }
 
-export function selectionToDOM(view: EditorView, force = false) {
-  let sel = view.state.selection
-  syncNodeSelection(view, sel)
-
-  if (!editorOwnsSelection(view)) return
-
-  // Need to delay selection normalization during a native selection
-  // drag on Chrome, or it will cause further dragging to glitch.
-  let mouseDown = view.input.mouseDown
-  if (!force && browser.chrome && mouseDown) {
-    let domSel = view.domSelectionRange(), curSel = view.domObserver.currentSelection
-    if (domSel.anchorNode && curSel.anchorNode &&
-        isEquivalentPosition(domSel.anchorNode, domSel.anchorOffset,
-                             curSel.anchorNode, curSel.anchorOffset) &&
-        mouseDown.delaySelUpdate()) {
-      view.domObserver.setCurSelection()
-      return
-    }
-  }
-
-  view.domObserver.disconnectSelection()
-
+function selectionToDOM(view: EditorView, force = false) {
   if (view.cursorWrapper) {
     selectCursorWrapper(view)
   } else {
+    let sel = view.state.selection
     let {anchor, head} = sel, resetEditableFrom, resetEditableTo
     if (brokenSelectBetweenUneditable && !(sel instanceof TextSelection)) {
       if (!sel.$from.parent.inlineContent)
@@ -98,7 +243,14 @@ export function selectionToDOM(view: EditorView, force = false) {
       if (!sel.empty && !sel.$from.parent.inlineContent)
         resetEditableTo = temporarilyEditableNear(view, sel.to)
     }
-    view.docView.setSelection(anchor, head, view, force)
+    let {desc, start} = innerViewDesc(view.docView, sel.from, sel.to, 0)
+    if (desc instanceof CustomNodeViewDesc && desc.spec.setSelection) {
+      desc.spec.setSelection(anchor - start, head - start, view.root)
+    } else {
+      let anchorDOM = desc.domFromPos(anchor - start, anchor > start ? -1 : 1)
+      let headDOM = head == anchor ? anchorDOM : desc.domFromPos(head - start, head > start ? -1 : 1)
+      setSelection(anchor, head, anchorDOM, headDOM, view, force)
+    }
     if (brokenSelectBetweenUneditable) {
       if (resetEditableFrom) resetEditable(resetEditableFrom)
       if (resetEditableTo) resetEditable(resetEditableTo)
@@ -110,9 +262,90 @@ export function selectionToDOM(view: EditorView, force = false) {
       if ("onselectionchange" in document) removeClassOnSelectionChange(view)
     }
   }
+}
 
-  view.domObserver.setCurSelection()
-  view.domObserver.connectSelection()
+// See if the selection falls within a custom node view that overrides it
+function innerViewDesc(desc: ViewDesc, from: number, to: number, start = 0): {desc: ViewDesc, start: number} {
+  for (let i = 0, off = start; i < desc.children.length; i++) {
+    let child = desc.children[i], end = off + child.size
+    if (from > off && to < end) return innerViewDesc(child, from, to, off + child.border)
+    off = end
+  }
+  return {desc, start}
+}
+
+function setSelection(
+  anchor: number, head: number,
+  anchorDOM: {node: Node, offset: number}, headDOM: {node: Node, offset: number},
+  view: EditorView, force: boolean
+) {
+  let brKludge = false
+  // On Firefox, using Selection.collapse to put the cursor after a
+  // BR node for some reason doesn't always work (#1073). On Safari,
+  // the cursor sometimes inexplicable visually lags behind its
+  // reported position in such situations (#1092).
+  if ((browser.gecko || browser.safari) && anchor == head) {
+    let {node, offset} = anchorDOM
+    if (isText(node)) {
+      brKludge = !!(offset && node.nodeValue![offset - 1] == "\n")
+      // Issue #1128
+      if (brKludge && offset == node.nodeValue!.length) {
+        for (let scan: DOMNode | null = node, after; scan; scan = scan.parentNode) {
+          if (after = scan.nextSibling) {
+            if (after.nodeName == "BR")
+              anchorDOM = headDOM = {node: after.parentNode!, offset: domIndex(after) + 1}
+            break
+          }
+          let desc = scan.pmViewDesc
+          if (desc && desc.node && desc.node.isBlock) break
+        }
+      }
+    } else {
+      let prev = node.childNodes[offset - 1]
+      brKludge = prev && (prev.nodeName == "BR" || (prev as HTMLElement).contentEditable == "false")
+    }
+  }
+
+  let selRange = view.domSel.readRange()
+  // Firefox can act strangely when the selection is in front of an
+  // uneditable node. See #1163 and https://bugzilla.mozilla.org/show_bug.cgi?id=1709536
+  if (browser.gecko && selRange.focusNode && selRange.focusNode != headDOM.node && isElt(selRange.focusNode)) {
+    let after = selRange.focusNode.childNodes[selRange.focusOffset]
+    if (after && (after as HTMLElement).contentEditable == "false") force = true
+  }
+
+  if (!(force || brKludge && browser.safari) &&
+      isEquivalentPosition(anchorDOM.node, anchorDOM.offset, selRange.anchorNode!, selRange.anchorOffset) &&
+      isEquivalentPosition(headDOM.node, headDOM.offset, selRange.focusNode!, selRange.focusOffset))
+    return
+
+  // Selection.extend can be used to create an 'inverted' selection
+  // (one where the focus is before the anchor), but not all
+  // browsers support it yet.
+  let domSel = view.domSelection()!, domSelExtended = false
+  if ((domSel.extend || anchor == head) && !(brKludge && browser.gecko)) {
+    domSel.collapse(anchorDOM.node, anchorDOM.offset)
+    try {
+      if (anchor != head)
+        domSel.extend(headDOM.node, headDOM.offset)
+      domSelExtended = true
+    } catch (_) {
+      // In some cases with Chrome the selection is empty after calling
+      // collapse, even when it should be valid. This appears to be a bug, but
+      // it is difficult to isolate. If this happens fallback to the old path
+      // without using extend.
+      // Similarly, this could crash on Safari if the editor is hidden, and
+      // there was no selection.
+    }
+  }
+  if (!domSelExtended) {
+    if (anchor > head) { let tmp = anchorDOM; anchorDOM = headDOM; headDOM = tmp }
+    let range = document.createRange()
+    range.setEnd(headDOM.node, headDOM.offset)
+    range.setStart(anchorDOM.node, anchorDOM.offset)
+    domSel.removeAllRanges()
+    domSel.addRange(range)
+  }
 }
 
 // Kludge to work around Webkit not allowing a selection to start/end
@@ -147,7 +380,7 @@ function resetEditable(element: HTMLElement) {
 function removeClassOnSelectionChange(view: EditorView) {
   let doc = view.dom.ownerDocument
   doc.removeEventListener("selectionchange", view.input.hideSelectionGuard!)
-  let domSel = view.domSelectionRange()
+  let domSel = view.domSel.readRange()
   let node = domSel.anchorNode, offset = domSel.anchorOffset
   doc.addEventListener("selectionchange", view.input.hideSelectionGuard = () => {
     if (domSel.anchorNode != node || domSel.anchorOffset != offset) {
@@ -205,12 +438,12 @@ export function selectionBetween(view: EditorView, $anchor: ResolvedPos, $head: 
 }
 
 export function hasFocusAndSelection(view: EditorView) {
-  if (view.editable && !view.hasFocus()) return false
-  return hasSelection(view)
+  if (view.editable && !view.hasFocus()) return null
+  let sel = view.domSel.readRange()
+  return sel && hasSelection(view, sel) ? sel : null
 }
 
-export function hasSelection(view: EditorView) {
-  let sel = view.domSelectionRange()
+export function hasSelection(view: EditorView, sel: DOMSelectionRange) {
   if (!sel.anchorNode) return false
   try {
     // Firefox will raise 'permission denied' errors when accessing
@@ -222,8 +455,7 @@ export function hasSelection(view: EditorView) {
   }
 }
 
-export function anchorInRightPlace(view: EditorView) {
+function anchorInRightPlace(view: EditorView, domSel: DOMSelectionRange) {
   let anchorDOM = view.docView.domFromPos(view.state.selection.anchor, 0)
-  let domSel = view.domSelectionRange()
-  return isEquivalentPosition(anchorDOM.node, anchorDOM.offset, domSel.anchorNode!, domSel.anchorOffset)
+  return isEquivalentPosition(anchorDOM.node, anchorDOM.offset, domSel.anchorNode!, domSel.anchorOffset, true)
 }

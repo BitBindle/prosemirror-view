@@ -6,11 +6,10 @@ import {scrollRectIntoView, posAtCoords, coordsAtPos, endOfTextblock, storeScrol
 import {docViewDesc, ViewDesc, NodeView, NodeViewDesc, MarkView} from "./viewdesc"
 import {initInput, destroyInput, dispatchEvent, ensureListeners, clearComposition,
         InputState, doPaste, Dragging, findCompositionNode} from "./input"
-import {selectionToDOM, anchorInRightPlace, syncNodeSelection} from "./selection"
+import {DOMSelState} from "./selection"
 import {Decoration, viewDecorations, DecorationSource} from "./decoration"
-import {DOMObserver, safariShadowSelectionRange} from "./domobserver"
-import {readDOMChange} from "./domchange"
-import {DOMSelection, DOMNode, DOMSelectionRange, deepActiveElement, clearReusedRange, isElt, contains} from "./dom"
+import {DOMObserver} from "./domobserver"
+import {DOMSelection, DOMNode, clearReusedRange, isElt} from "./dom"
 import * as browser from "./browser"
 
 export {Decoration, DecorationSet, DecorationAttrs, DecorationSource} from "./decoration"
@@ -52,7 +51,11 @@ export class EditorView {
   private prevDirectPlugins: readonly Plugin[] = []
   private pluginViews: PluginView[] = []
   /// @internal
-  declare domObserver: DOMObserver
+  domObserver: DOMObserver
+  /// State related to the relation between the DOM selection and the
+  /// state selection. Not to be confused with `domSelection`, which
+  /// gives access to the raw DOM `Selection` object. @internal
+  domSel: DOMSelState
   /// Holds `true` when a hack node is needed in Firefox to prevent the
   /// [space is eaten issue](https://code.haverbeke.berlin/prosemirror/prosemirror/issues/651)
   /// @internal
@@ -86,8 +89,10 @@ export class EditorView {
     this.nodeViews = buildNodeViews(this)
     this.docView = docViewDesc(this.state.doc, computeDocDeco(this), viewDecorations(this), this.dom, this)
 
-    this.domObserver = new DOMObserver(this, (from, to, typeOver, added) => readDOMChange(this, from, to, typeOver, added))
+    this.domObserver = new DOMObserver(this)
+    this.domSel = new DOMSelState(this)
     this.domObserver.start()
+    this.domSel.connect()
     initInput(this)
     this.updatePluginViews()
   }
@@ -195,7 +200,7 @@ export class EditorView {
         // Chrome sometimes starts misreporting the selection, so this
         // tracks that and forces a selection reset when our update
         // did write to the node.
-        let chromeKludge = browser.chrome ? (this.trackWrites = this.domSelectionRange().focusNode) : null
+        let chromeKludge = browser.chrome ? (this.trackWrites = this.domSel.range.focusNode) : null
         if (this.composing) this.input.compositionNode = findCompositionNode(this)
         if (redraw || !this.docView.update(state.doc, outerDeco, innerDeco, this, -1)) {
           this.docView.updateOuterDeco(outerDeco)
@@ -204,19 +209,7 @@ export class EditorView {
         }
         if (chromeKludge && (!this.trackWrites || !this.dom.contains(this.trackWrites))) forceSelUpdate = true
       }
-      // Work around for an issue where an update arriving right between
-      // a DOM selection change and the "selectionchange" event for it
-      // can cause a spurious DOM selection update, disrupting mouse
-      // drag selection.
-      let mouseDown = this.input.mouseDown
-      if (forceSelUpdate ||
-          !(mouseDown && this.domObserver.currentSelection.eq(this.domSelectionRange()) &&
-            anchorInRightPlace(this) && mouseDown.delaySelUpdate())) {
-        selectionToDOM(this, forceSelUpdate)
-      } else {
-        syncNodeSelection(this, state.selection)
-        this.domObserver.setCurSelection()
-      }
+      this.domSel.sync(forceSelUpdate)
       this.domObserver.start()
     }
 
@@ -235,8 +228,8 @@ export class EditorView {
 
   /// @internal
   scrollToSelection() {
-    let startDOM = this.domSelectionRange().focusNode
-    if (!startDOM || !contains(this.dom, startDOM)) {
+    let startDOM = this.domSel.range.focusNode
+    if (!startDOM || !this.domSel.active) {
       // Ignore selections outside the editor
     } else if (this.someProp("handleScrollToSelection", f => f(this))) {
       // Handled
@@ -336,10 +329,8 @@ export class EditorView {
 
   /// Focus the editor.
   focus() {
-    this.domObserver.stop()
     if (this.editable) focusPreventScroll(this.dom)
-    selectionToDOM(this)
-    this.domObserver.start()
+    this.domSel.sync()
   }
 
   /// Get the document root in which the editor exists. This will
@@ -460,7 +451,8 @@ export class EditorView {
   /// views](#view.NodeView).
   destroy() {
     if (!this.docView) return
-    destroyInput(this)
+    destroyInput(this) // disconnects this.domObserver
+    this.domSel.disconnect()
     this.destroyPluginViews()
     if (this.mounted) {
       this.docView.update(this.state.doc, [], viewDecorations(this), this, -1)
@@ -493,14 +485,6 @@ export class EditorView {
   /// This method is bound to the view instance, so that it can be
   /// easily passed around.
   declare dispatch: (tr: Transaction) => void
-
-  /// @internal
-  domSelectionRange(): DOMSelectionRange {
-    let sel = this.dom.isConnected !== false && this.domSelection()
-    if (!sel) return {focusNode: null, focusOffset: 0, anchorNode: null, anchorOffset: 0}
-    return browser.safari && this.root.nodeType === 11 &&
-      deepActiveElement(this.dom.ownerDocument) == this.dom && safariShadowSelectionRange(this, sel) || sel
-  }
 
   /// @internal
   domSelection(): DOMSelection | null {

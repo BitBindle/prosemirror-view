@@ -1,8 +1,10 @@
 import {Selection} from "prosemirror-state"
 import * as browser from "./browser"
-import {domIndex, isEquivalentPosition, selectionCollapsed, parentNode, DOMSelectionRange, DOMNode, DOMSelection, isText, isElt} from "./dom"
-import {hasFocusAndSelection, selectionToDOM, selectionFromDOM} from "./selection"
+import {domIndex, selectionCollapsed, parentNode,
+        DOMSelectionRange, DOMNode, isText, isElt} from "./dom"
+import {hasFocusAndSelection, selectionFromDOM} from "./selection"
 import {EditorView} from "./index"
+import {readDOMChange} from "./domchange"
 
 const observeOptions = {
   childList: true,
@@ -15,40 +17,15 @@ const observeOptions = {
 // IE11 has very broken mutation observers, so we also listen to DOMCharacterDataModified
 const useCharData = browser.ie && browser.ie_version <= 11
 
-class SelectionState {
-  anchorNode: Node | null = null
-  anchorOffset: number = 0
-  focusNode: Node | null = null
-  focusOffset: number = 0
-
-  set(sel: DOMSelectionRange) {
-    this.anchorNode = sel.anchorNode; this.anchorOffset = sel.anchorOffset
-    this.focusNode = sel.focusNode; this.focusOffset = sel.focusOffset
-  }
-
-  clear() {
-    this.anchorNode = this.focusNode = null
-  }
-
-  eq(sel: DOMSelectionRange) {
-    return sel.anchorNode == this.anchorNode && sel.anchorOffset == this.anchorOffset &&
-      sel.focusNode == this.focusNode && sel.focusOffset == this.focusOffset
-  }
-}
-
 export class DOMObserver {
   queue: MutationRecord[] = []
   flushingSoon = -1
   observer: MutationObserver | null = null
-  currentSelection = new SelectionState
   onCharData: ((e: Event) => void) | null = null
   suppressingSelectionUpdates = false
   lastChangedTextNode: Text | null = null
 
-  constructor(
-    readonly view: EditorView,
-    readonly handleDOMChange: (from: number, to: number, typeOver: boolean, added: Node[]) => void
-  ) {
+  constructor(readonly view: EditorView) {
     this.observer = window.MutationObserver &&
       new window.MutationObserver(mutations => {
         for (let i = 0; i < mutations.length; i++) this.queue.push(mutations[i])
@@ -77,7 +54,6 @@ export class DOMObserver {
         this.flushSoon()
       }
     }
-    this.onSelectionChange = this.onSelectionChange.bind(this)
   }
 
   flushSoon() {
@@ -100,7 +76,6 @@ export class DOMObserver {
     }
     if (this.onCharData)
       this.view.dom.addEventListener("DOMCharacterDataModified", this.onCharData)
-    this.connectSelection()
   }
 
   stop() {
@@ -113,39 +88,6 @@ export class DOMObserver {
       this.observer.disconnect()
     }
     if (this.onCharData) this.view.dom.removeEventListener("DOMCharacterDataModified", this.onCharData)
-    this.disconnectSelection()
-  }
-
-  connectSelection() {
-    this.view.dom.ownerDocument.addEventListener("selectionchange", this.onSelectionChange)
-  }
-
-  disconnectSelection() {
-    this.view.dom.ownerDocument.removeEventListener("selectionchange", this.onSelectionChange)
-  }
-
-  suppressSelectionUpdates() {
-    this.suppressingSelectionUpdates = true
-    setTimeout(() => this.suppressingSelectionUpdates = false, 50)
-  }
-
-  onSelectionChange() {
-    if (!hasFocusAndSelection(this.view)) return
-    if (this.suppressingSelectionUpdates) return selectionToDOM(this.view)
-    // Deletions on IE11 fire their events in the wrong order, giving
-    // us a selection change event before the DOM changes are
-    // reported.
-    if (browser.ie && browser.ie_version <= 11 && !this.view.state.selection.empty) {
-      let sel = this.view.domSelectionRange()
-      // Selection.isCollapsed isn't reliable on IE
-      if (sel.focusNode && isEquivalentPosition(sel.focusNode, sel.focusOffset, sel.anchorNode!, sel.anchorOffset))
-        return this.flushSoon()
-    }
-    this.flush()
-  }
-
-  setCurSelection() {
-    this.currentSelection.set(this.view.domSelectionRange())
   }
 
   ignoreSelectionChange(sel: DOMSelectionRange) {
@@ -161,7 +103,7 @@ export class DOMObserver {
       type: "selection",
       target: isText(container!) ? container!.parentNode! : container!
     })) {
-      this.setCurSelection()
+      this.view.domSel.ignore(sel)
       return true
     }
   }
@@ -171,16 +113,17 @@ export class DOMObserver {
     return this.queue
   }
 
-  flush() {
+  flush(readSel = true) {
     let {view} = this
     if (!view.docView || this.flushingSoon > -1) return
     let mutations = this.pendingRecords()
     if (mutations.length) this.queue = []
+    if (readSel) view.domSel.read()
 
-    let selRange: DOMSelectionRange | undefined, newSel = false
-    if (!this.suppressingSelectionUpdates && hasFocusAndSelection(view)) {
-      selRange = view.domSelectionRange()
-      newSel = !this.currentSelection.eq(selRange) && !this.ignoreSelectionChange(selRange)
+    let selChange = false
+    if (!view.domSel.suppress && hasFocusAndSelection(view)) {
+      view.domSel.read()
+      selChange = !view.domSel.synced && !this.ignoreSelectionChange(view.domSel.range)
     }
 
     let from = -1, to = -1, typeOver = false, added: Node[] = []
@@ -218,7 +161,7 @@ export class DOMObserver {
         if (a.parentNode && a.parentNode.parentNode == b.parentNode) b.remove()
         else a.remove()
       } else {
-        let {focusNode} = this.currentSelection
+        let {focusNode} = view.domSel.range
         for (let br of brs) {
           let parent = br.parentNode
           if (parent && parent.nodeName == "LI" && (!focusNode || blockParent(view, focusNode) != parent))
@@ -227,19 +170,18 @@ export class DOMObserver {
       }
     }
 
-    let readSel: Selection | null = null
+    let newSel: Selection | null = null
     // If it looks like the browser has reset the selection to the
     // start of the document after focus, restore the selection from
     // the state
-    if (from < 0 && newSel && view.input.lastFocus > Date.now() - 200 &&
+    if (from < 0 && selChange && view.domSel.active && view.input.lastFocus > Date.now() - 200 &&
         Math.max(view.input.lastTouch, view.input.lastClick.time) < Date.now() - 300 &&
-        selectionCollapsed(selRange!) && (readSel = selectionFromDOM(view)) &&
-        readSel.eq(Selection.near(view.state.doc.resolve(0), 1))) {
+        selectionCollapsed(view.domSel.range) && (newSel = selectionFromDOM(view, view.domSel.range)) &&
+        newSel.eq(Selection.near(view.state.doc.resolve(0), 1))) {
       view.input.lastFocus = 0
-      selectionToDOM(view)
-      this.currentSelection.set(selRange!)
+      view.domSel.sync()
       view.scrollToSelection()
-    } else if (from > -1 || newSel) {
+    } else if (from > -1 || selChange) {
       if (from > -1) {
         view.docView.markDirty(from, to)
         checkCSS(view)
@@ -248,10 +190,9 @@ export class DOMObserver {
         view.input.badSafariComposition = false
         fixUpBadSafariComposition(view, added)
       }
-      this.handleDOMChange(from, to, typeOver, added)
+      readDOMChange(this.view, from, to, selChange, typeOver, added)
       if (view.docView && view.docView.dirty) view.updateState(view.state)
-      else if (selRange && !this.currentSelection.eq(selRange)) selectionToDOM(view)
-      if (selRange) this.currentSelection.set(selRange)
+      else if (selChange) view.domSel.sync()
     }
   }
 
@@ -322,46 +263,6 @@ function checkCSS(view: EditorView) {
   }
 }
 
-function rangeToSelectionRange(view: EditorView, range: StaticRange) {
-  let anchorNode = range.startContainer, anchorOffset = range.startOffset
-  let focusNode = range.endContainer, focusOffset = range.endOffset
-
-  let currentAnchor = view.domAtPos(view.state.selection.anchor)
-  // Since such a range doesn't distinguish between anchor and head,
-  // use a heuristic that flips it around if its end matches the
-  // current anchor.
-  if (isEquivalentPosition(currentAnchor.node, currentAnchor.offset, focusNode, focusOffset))
-    [anchorNode, anchorOffset, focusNode, focusOffset] = [focusNode, focusOffset, anchorNode, anchorOffset]
-  return {anchorNode, anchorOffset, focusNode, focusOffset}
-}
-
-// Used to work around a Safari Selection/shadow DOM bug
-// Based on https://github.com/codemirror/dev/issues/414 fix
-export function safariShadowSelectionRange(view: EditorView, selection: DOMSelection): DOMSelectionRange | null {
-  if ((selection as any).getComposedRanges) {
-    let range = (selection as any).getComposedRanges(view.root)[0] as StaticRange
-    if (range) return rangeToSelectionRange(view, range)
-  }
-
-  let found: StaticRange | undefined
-  function read(event: InputEvent) {
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    found = event.getTargetRanges()[0]
-  }
-
-  // Because Safari (at least in 2018-2022) doesn't provide regular
-  // access to the selection inside a shadowRoot, we have to perform a
-  // ridiculous hack to get at it—using `execCommand` to trigger a
-  // `beforeInput` event so that we can read the target range from the
-  // event.
-  view.dom.addEventListener("beforeinput", read, true)
-  document.execCommand("indent")
-  view.dom.removeEventListener("beforeinput", read, true)
-
-  return found ? rangeToSelectionRange(view, found) : null
-}
-
 function blockParent(view: EditorView, node: DOMNode): Node | null {
   for (let p = node.parentNode; p && p != view.dom; p = p.parentNode) {
     let desc = view.docView.nearestDesc(p, true)
@@ -375,7 +276,7 @@ function blockParent(view: EditorView, node: DOMNode): Node | null {
 // into the table row around that cell, greatly confusing everything
 // (#188).
 function fixUpBadSafariComposition(view: EditorView, addedNodes: readonly DOMNode[]) {
-  let {focusNode, focusOffset} = view.domSelectionRange()
+  let {focusNode, focusOffset} = view.domSel.range
   for (let node of addedNodes) {
     if (node.parentNode?.nodeName == "TR") {
       let nextCell = node.nextSibling

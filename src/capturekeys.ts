@@ -2,7 +2,6 @@ import {Selection, NodeSelection, TextSelection, AllSelection, EditorState} from
 import {EditorView} from "./index"
 import * as browser from "./browser"
 import {domIndex, selectionCollapsed, hasBlockDesc, isElt, isText, nodeSize} from "./dom"
-import {selectionToDOM} from "./selection"
 
 function moveSelectionBlock(state: EditorState, dir: number) {
   let {$anchor, $head} = state.selection
@@ -68,7 +67,7 @@ function skipIgnoredNodes(view: EditorView, dir: number) {
 // Make sure the cursor isn't directly after one or more ignored
 // nodes, which will confuse the browser's cursor motion logic.
 function skipIgnoredNodesBefore(view: EditorView) {
-  let sel = view.domSelectionRange()
+  let sel = view.domSel.readRange()
   let node = sel.focusNode!, offset = sel.focusOffset
   if (!node) return
   let moveNode, moveOffset: number | undefined, force = false
@@ -115,7 +114,7 @@ function skipIgnoredNodesBefore(view: EditorView) {
 // Make sure the cursor isn't directly before one or more ignored
 // nodes.
 function skipIgnoredNodesAfter(view: EditorView) {
-  let sel = view.domSelectionRange()
+  let sel = view.domSel.readRange()
   let node = sel.focusNode!, offset = sel.focusOffset
   if (!node) return
   let len = nodeSize(node)
@@ -198,7 +197,7 @@ function setSelFocus(view: EditorView, node: Node, offset: number) {
     }
   }
 
-  let sel = view.domSelection(), range = view.domSelectionRange()
+  let sel = view.domSelection(), range = view.domSel.readRange()
   if (!sel) return
   if (selectionCollapsed(range)) {
     sel.collapse(node, offset)
@@ -206,11 +205,11 @@ function setSelFocus(view: EditorView, node: Node, offset: number) {
     sel.collapse(range.anchorNode, range.anchorOffset)
     sel.extend(node, offset)
   }
-  view.domObserver.setCurSelection()
+  view.domSel.ignore()
   let {state} = view
   // If no state update ends up happening, reset the selection.
   setTimeout(() => {
-    if (view.state == state) selectionToDOM(view)
+    if (view.state == state) view.domSel.sync()
   }, 50)
 }
 
@@ -292,7 +291,7 @@ function switchEditable(view: EditorView, node: HTMLElement, state: string) {
 // after it
 function safariDownArrowBug(view: EditorView) {
   if (!browser.safari || view.state.selection.$head.parentOffset > 0) return false
-  let {focusNode, focusOffset} = view.domSelectionRange()
+  let {focusNode, focusOffset} = view.domSel.readRange()
   if (focusNode && isElt(focusNode) && focusOffset == 0 &&
       focusNode.firstChild && isElt(focusNode.firstChild) && focusNode.firstChild.contentEditable == "false") {
     let child = focusNode.firstChild

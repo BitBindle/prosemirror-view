@@ -487,11 +487,11 @@ function endOfTextblockHorizontal(view: EditorView, state: EditorState, dir: "le
     // one character, and see if that moves the cursor out of the
     // textblock (or doesn't move it at all, when at the start/end of
     // the document).
-    let {focusNode: oldNode, focusOffset: oldOff, anchorNode, anchorOffset} = view.domSelectionRange()
+    let {focusNode: oldNode, focusOffset: oldOff, anchorNode, anchorOffset} = view.domSel.readRange()
     let oldBidiLevel = (sel as any).caretBidiLevel // Only for Firefox
     ;(sel as any).modify("move", dir, "character")
     let parentDOM = $head.depth ? view.docView.domAfterPos($head.before()) : view.dom
-    let {focusNode: newNode, focusOffset: newOff} = view.domSelectionRange()
+    let {focusNode: newNode, focusOffset: newOff} = view.domSel.readRange()
     let result = newNode && !contains(parentDOM, newNode) || (oldNode == newNode && oldOff == newOff)
     // Restore the previous selection
     try {

@@ -1,7 +1,7 @@
 import {DOMSerializer, Fragment, Mark, Node, TagParseRule} from "prosemirror-model"
 import {TextSelection} from "prosemirror-state"
 
-import {domIndex, isEquivalentPosition, DOMNode, isElt, isText, contains} from "./dom"
+import {domIndex, DOMNode, isElt, isText, contains} from "./dom"
 import * as browser from "./browser"
 import {Decoration, DecorationSource, WidgetConstructor, WidgetType, NodeType} from "./decoration"
 import {EditorView} from "./index"
@@ -412,93 +412,6 @@ export class ViewDesc {
     if (!isElt(node) || offset == node.childNodes.length)
       throw new RangeError("No node after pos " + pos)
     return node.childNodes[offset]
-  }
-
-  // View descs are responsible for setting any selection that falls
-  // entirely inside of them, so that custom implementations can do
-  // custom things with the selection. Note that this falls apart when
-  // a selection starts in such a node and ends in another, in which
-  // case we just use whatever domFromPos produces as a best effort.
-  setSelection(anchor: number, head: number, view: EditorView, force = false): void {
-    // If the selection falls entirely in a child, give it to that child
-    let from = Math.min(anchor, head), to = Math.max(anchor, head)
-    for (let i = 0, offset = 0; i < this.children.length; i++) {
-      let child = this.children[i], end = offset + child.size
-      if (from > offset && to < end)
-        return child.setSelection(anchor - offset - child.border, head - offset - child.border, view, force)
-      offset = end
-    }
-
-    let anchorDOM = this.domFromPos(anchor, anchor ? -1 : 1)
-    let headDOM = head == anchor ? anchorDOM : this.domFromPos(head, head ? -1 : 1)
-    let domSel = (view.root as Document).getSelection()!
-    let selRange = view.domSelectionRange()
-
-    let brKludge = false
-    // On Firefox, using Selection.collapse to put the cursor after a
-    // BR node for some reason doesn't always work (#1073). On Safari,
-    // the cursor sometimes inexplicable visually lags behind its
-    // reported position in such situations (#1092).
-    if ((browser.gecko || browser.safari) && anchor == head) {
-      let {node, offset} = anchorDOM
-      if (isText(node)) {
-        brKludge = !!(offset && node.nodeValue![offset - 1] == "\n")
-        // Issue #1128
-        if (brKludge && offset == node.nodeValue!.length) {
-          for (let scan: DOMNode | null = node, after; scan; scan = scan.parentNode) {
-            if (after = scan.nextSibling) {
-              if (after.nodeName == "BR")
-                anchorDOM = headDOM = {node: after.parentNode!, offset: domIndex(after) + 1}
-              break
-            }
-            let desc = scan.pmViewDesc
-            if (desc && desc.node && desc.node.isBlock) break
-          }
-        }
-      } else {
-        let prev = node.childNodes[offset - 1]
-        brKludge = prev && (prev.nodeName == "BR" || (prev as HTMLElement).contentEditable == "false")
-      }
-    }
-    // Firefox can act strangely when the selection is in front of an
-    // uneditable node. See #1163 and https://bugzilla.mozilla.org/show_bug.cgi?id=1709536
-    if (browser.gecko && selRange.focusNode && selRange.focusNode != headDOM.node && isElt(selRange.focusNode)) {
-      let after = selRange.focusNode.childNodes[selRange.focusOffset]
-      if (after && (after as HTMLElement).contentEditable == "false") force = true
-    }
-
-    if (!(force || brKludge && browser.safari) &&
-        isEquivalentPosition(anchorDOM.node, anchorDOM.offset, selRange.anchorNode!, selRange.anchorOffset) &&
-        isEquivalentPosition(headDOM.node, headDOM.offset, selRange.focusNode!, selRange.focusOffset))
-      return
-
-    // Selection.extend can be used to create an 'inverted' selection
-    // (one where the focus is before the anchor), but not all
-    // browsers support it yet.
-    let domSelExtended = false
-    if ((domSel.extend || anchor == head) && !(brKludge && browser.gecko)) {
-      domSel.collapse(anchorDOM.node, anchorDOM.offset)
-      try {
-        if (anchor != head)
-          domSel.extend(headDOM.node, headDOM.offset)
-        domSelExtended = true
-      } catch (_) {
-        // In some cases with Chrome the selection is empty after calling
-        // collapse, even when it should be valid. This appears to be a bug, but
-        // it is difficult to isolate. If this happens fallback to the old path
-        // without using extend.
-        // Similarly, this could crash on Safari if the editor is hidden, and
-        // there was no selection.
-      }
-    }
-    if (!domSelExtended) {
-      if (anchor > head) { let tmp = anchorDOM; anchorDOM = headDOM; headDOM = tmp }
-      let range = document.createRange()
-      range.setEnd(headDOM.node, headDOM.offset)
-      range.setStart(anchorDOM.node, anchorDOM.offset)
-      domSel.removeAllRanges()
-      domSel.addRange(range)
-    }
   }
 
   ignoreMutation(mutation: ViewMutationRecord): boolean {
@@ -1006,7 +919,7 @@ class BufferHackViewDesc extends ViewDesc {
 // A separate subclass is used for customized node views, so that the
 // extra checks only have to be made for nodes that are actually
 // customized.
-class CustomNodeViewDesc extends NodeViewDesc {
+export class CustomNodeViewDesc extends NodeViewDesc {
   constructor(parent: ViewDesc | undefined, node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
               dom: HTMLElement, contentDOM: HTMLElement | null, nodeDOM: HTMLElement, readonly spec: NodeView) {
     super(parent, node, outerDeco, innerDeco, dom, contentDOM, nodeDOM)
@@ -1034,11 +947,6 @@ class CustomNodeViewDesc extends NodeViewDesc {
 
   deselectNode() {
     this.spec.deselectNode ? this.spec.deselectNode() : super.deselectNode()
-  }
-
-  setSelection(anchor: number, head: number, view: EditorView, force: boolean) {
-    this.spec.setSelection ? this.spec.setSelection(anchor, head, view.root)
-      : super.setSelection(anchor, head, view, force)
   }
 
   destroy() {

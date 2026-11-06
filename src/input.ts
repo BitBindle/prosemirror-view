@@ -5,7 +5,7 @@ import {Slice, Node} from "prosemirror-model"
 import * as browser from "./browser"
 import {captureKeyDown} from "./capturekeys"
 import {parseFromClipboard, serializeForClipboard} from "./clipboard"
-import {selectionBetween, selectionToDOM, selectionFromDOM} from "./selection"
+import {selectionBetween, selectionFromDOM} from "./selection"
 import {keyEvent, DOMNode, textNodeBefore, textNodeAfter, isElt, isText} from "./dom"
 import {EditorView} from "./index"
 import {ViewDesc} from "./viewdesc"
@@ -404,7 +404,7 @@ class LeftMouseDown extends MouseDown {
       this.view.domObserver.start()
     }
     if (this.delayedSelectionSync) setTimeout(() => {
-      if (!this.view.isDestroyed) selectionToDOM(this.view)
+      if (!this.view.isDestroyed) this.view.domSel.sync()
     })
   }
 
@@ -541,9 +541,9 @@ editHandlers.compositionstart = editHandlers.compositionupdate = view => {
       // In firefox, if the cursor is after but outside a marked node,
       // the inserted text won't inherit the marks. So this moves it
       // inside if necessary.
-      if (browser.gecko && state.selection.empty && $pos.parentOffset && !$pos.textOffset && $pos.nodeBefore!.marks.length) {
-        let sel = view.domSelectionRange()
-        for (let node = sel.focusNode, offset = sel.focusOffset; node && isElt(node) && offset != 0;) {
+      if (browser.gecko && view.domSel.active && state.selection.empty &&
+          $pos.parentOffset && !$pos.textOffset && $pos.nodeBefore!.marks.length) {
+        for (let {focusNode: node, focusOffset: offset} = view.domSel.range; node && isElt(node) && offset != 0;) {
           let before = offset < 0 ? node.lastChild : node.childNodes[offset - 1]
           if (!before) break
           if (isText(before)) {
@@ -563,7 +563,7 @@ editHandlers.compositionstart = editHandlers.compositionupdate = view => {
 }
 
 function selectionBeforeUneditable(view: EditorView) {
-  let {focusNode, focusOffset} = view.domSelectionRange()
+  let {focusNode, focusOffset} = view.domSel.range
   if (!focusNode || !isElt(focusNode) || focusOffset >= focusNode.childNodes.length) return false
   let next = focusNode.childNodes[focusOffset]
   return isElt(next) && next.contentEditable == "false"
@@ -596,8 +596,8 @@ export function clearComposition(view: EditorView) {
 }
 
 export function findCompositionNode(view: EditorView) {
-  let sel = view.domSelectionRange()
-  if (!sel.focusNode) return null
+  let sel = view.domSel.range
+  if (!view.domSel.active || !sel.focusNode) return null
   let textBefore = textNodeBefore(sel.focusNode, sel.focusOffset)
   let textAfter = textNodeAfter(sel.focusNode, sel.focusOffset)
   if (textBefore && textAfter && textBefore != textAfter) {
@@ -620,10 +620,13 @@ export function endComposition(view: EditorView, restarting = false) {
   view.domObserver.forceFlush()
   clearComposition(view)
   if (restarting || view.docView && view.docView.dirty) {
-    let sel = selectionFromDOM(view), cur = view.state.selection
-    if (sel && !sel.eq(cur)) view.dispatch(view.state.tr.setSelection(sel))
-    else if ((view.markCursor || restarting) && !cur.$from.node(cur.$from.sharedDepth(cur.to)).inlineContent) view.dispatch(view.state.tr.deleteSelection())
-    else view.updateState(view.state)
+    let sel = selectionFromDOM(view, view.domSel.readRange()), cur = view.state.selection
+    if (sel && !sel.eq(cur))
+      view.dispatch(view.state.tr.setSelection(sel))
+    else if ((view.markCursor || restarting) && !cur.$from.node(cur.$from.sharedDepth(cur.to)).inlineContent)
+      view.dispatch(view.state.tr.deleteSelection())
+    else
+      view.updateState(view.state)
     return true
   }
   return false
@@ -849,13 +852,12 @@ handlers.focus = view => {
     view.dom.classList.add("ProseMirror-focused")
     view.domObserver.start()
     view.focused = true
-    let startSel = view.domSelectionRange()
-    if (!view.domObserver.currentSelection.eq(startSel)) {
-      let {focusNode, focusOffset} = startSel
+    view.domSel.read()
+    if (!view.domSel.synced) {
+      let startSel = view.domSel.range
       setTimeout(() => {
-        let newSel = view.domSelectionRange()
-        if (newSel.focusNode == focusNode && newSel.focusOffset == focusOffset && view.docView && view.hasFocus())
-          selectionToDOM(view)
+        let curSel = view.domSel.readRange()
+        if (curSel && startSel.eq(curSel)) view.domSel.sync()
       }, 20)
     }
   }
@@ -868,7 +870,7 @@ handlers.blur = (view, _event) => {
     view.dom.classList.remove("ProseMirror-focused")
     view.domObserver.start()
     if (event.relatedTarget && view.dom.contains(event.relatedTarget as HTMLElement))
-      view.domObserver.currentSelection.clear()
+      view.domSel.deactivate()
     view.focused = false
   }
 }

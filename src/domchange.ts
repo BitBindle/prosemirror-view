@@ -1,7 +1,7 @@
 import {Fragment, DOMParser, TagParseRule, Node, Mark, ResolvedPos} from "prosemirror-model"
 import {TextSelection, Transaction} from "prosemirror-state"
 
-import {selectionBetween, selectionFromDOM, selectionToDOM} from "./selection"
+import {selectionBetween, selectionFromDOM} from "./selection"
 import {selectionCollapsed, DOMNode, isElt, contains} from "./dom"
 import * as browser from "./browser"
 import {EditorView} from "./index"
@@ -16,7 +16,7 @@ import {dispatchKey} from "./input"
 function parseBetween(view: EditorView, from_: number, to_: number, addedNodes: readonly DOMNode[]) {
   let {node: parent, fromOffset, toOffset, from, to} = view.docView.parseRange(from_, to_)
 
-  let domSel = view.domSelectionRange()
+  let domSel = view.domSel.range
   let find: {node: DOMNode, offset: number, pos?: number}[] | undefined
   let anchor = domSel.anchorNode
   if (anchor && contains(view.dom, anchor)) {
@@ -79,14 +79,15 @@ const ruleFromNode = (added: readonly DOMNode[]) => (dom: DOMNode): Omit<TagPars
 
 const isInline = /^(a|abbr|acronym|b|bd[io]|big|br|button|cite|code|data(list)?|del|dfn|em|i|img|ins|kbd|label|map|mark|meter|output|q|ruby|s|samp|small|span|strong|su[bp]|time|u|tt|var)$/i
 
-export function readDOMChange(view: EditorView, from: number, to: number, typeOver: boolean, addedNodes: readonly DOMNode[]) {
+export function readDOMChange(view: EditorView, from: number, to: number, selChange: boolean,
+                              typeOver: boolean, addedNodes: readonly DOMNode[]) {
   let compositionID = view.input.compositionPendingChanges || (view.composing ? view.input.compositionID : 0)
   view.input.compositionPendingChanges = 0
 
   if (from < 0) {
     let origin = view.input.lastSelectionTime > Date.now() - 50 ? view.input.lastSelectionOrigin : null
-    let newSel = selectionFromDOM(view, origin)
-    if (newSel && !view.state.selection.eq(newSel)) {
+    let newSel = selectionFromDOM(view, view.domSel.range, origin)
+    if (newSel && !view.state.selection.eq(newSel) && view.domSel.active) {
       if (browser.chrome && browser.android &&
           view.input.lastKeyCode === 13 && Date.now() - 100 < view.input.lastKeyCodeTime &&
           dispatchKey(view, "Enter"))
@@ -191,7 +192,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
       (inlineChange ? change.endA > change.start && change.endB == change.start
         : looksLikeBlockJoin(doc, change.start, change.endA, $from, $to)) &&
       dispatchKey(view, "Backspace")) {
-    if (browser.android && browser.chrome) view.domObserver.suppressSelectionUpdates() // #820
+    if (browser.android && browser.chrome) view.domSel.suppressChanges()
     return
   }
 
@@ -241,12 +242,6 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   let markChange
   if (inlineChange) {
     if ($from.pos == $to.pos) { // Deletion
-      // IE11 sometimes weirdly moves the DOM selection around after
-      // backspacing out the first element in a textblock
-      if (browser.ie && browser.ie_version <= 11 && $from.parentOffset == 0) {
-        view.domObserver.suppressSelectionUpdates()
-        setTimeout(() => selectionToDOM(view), 20)
-      }
       let tr = mkTr(view.state.tr.delete(chFrom, chTo))
       let marks = doc.resolve(change.start).marksAcross(doc.resolve(change.endA))
       if (marks) tr.ensureMarks(marks)

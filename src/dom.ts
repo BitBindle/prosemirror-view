@@ -12,7 +12,7 @@ export const domIndex = function(node: Node) {
   }
 }
 
-export const parentNode = function(node: Node): Node | null {
+export function parentNode(node: Node): Node | null {
   let parent = (node as HTMLSlotElement).assignedSlot || node.parentNode
   return parent && parent.nodeType == 11 ? (parent as ShadowRoot).host : parent
 }
@@ -22,34 +22,39 @@ let reusedRange: Range | null = null
 // Note that this will always return the same range, because DOM range
 // objects are every expensive, and keep slowing down subsequent DOM
 // updates, for some reason.
-export const textRange = function(node: Text, from?: number, to?: number) {
+export function textRange(node: Text, from?: number, to?: number) {
   let range = reusedRange || (reusedRange = document.createRange())
   range.setEnd(node, to == null ? node.nodeValue!.length : to)
   range.setStart(node, from || 0)
   return range
 }
 
-export const clearReusedRange = function() {
+export function clearReusedRange() {
   reusedRange = null
 }
 
 // Scans forward and backward through DOM positions equivalent to the
 // given one to see if the two are in the same place (i.e. after a
 // text node vs at the end of that text node)
-export const isEquivalentPosition = function(node: Node, off: number, targetNode: Node, targetOff: number) {
-  return targetNode && (scanFor(node, off, targetNode, targetOff, -1) ||
-                        scanFor(node, off, targetNode, targetOff, 1))
+export function isEquivalentPosition(
+  node: Node, off: number,
+  targetNode: Node | null, targetOff: number,
+  ignoreSep = false
+) {
+  return targetNode && (scanFor(node, off, targetNode, targetOff, -1, ignoreSep) ||
+                        scanFor(node, off, targetNode, targetOff, 1, ignoreSep))
 }
 
 const atomElements = /^(img|br|input|textarea|hr)$/i
 
-function scanFor(node: Node, off: number, targetNode: Node, targetOff: number, dir: number) {
+function scanFor(node: Node, off: number, targetNode: Node, targetOff: number, dir: number, ignoreSep: boolean) {
   for (;;) {
     if (node == targetNode && off == targetOff) return true
     if (off == (dir < 0 ? 0 : nodeSize(node))) {
       let parent = node.parentNode
-      if (!parent || !isElt(parent) || hasBlockDesc(node) || atomElements.test(node.nodeName) ||
-          (node as HTMLElement).contentEditable == "false")
+      if (!parent || !isElt(parent) || hasBlockDesc(node) ||
+          (atomElements.test(node.nodeName) || (node as HTMLElement).contentEditable == "false") &&
+          (!ignoreSep || node.nodeName != "IMG" || (node as HTMLImageElement).src))
         return false
       off = domIndex(node) + (dir < 0 ? 0 : 1)
       node = parent
@@ -130,7 +135,7 @@ export function hasBlockDesc(dom: Node) {
 
 // Work around Chrome issue https://bugs.chromium.org/p/chromium/issues/detail?id=447523
 // (isCollapsed inappropriately returns true in shadow dom)
-export const selectionCollapsed = function(domSel: DOMSelectionRange) {
+export function selectionCollapsed(domSel: DOMSelectionRange) {
   return domSel.focusNode && isEquivalentPosition(domSel.focusNode, domSel.focusOffset,
                                                   domSel.anchorNode!, domSel.anchorOffset)
 }

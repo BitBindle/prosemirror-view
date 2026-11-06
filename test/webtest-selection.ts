@@ -3,7 +3,7 @@ import ist from "ist"
 import {Selection, NodeSelection} from "prosemirror-state"
 import {Decoration, DecorationSet, EditorView} from "prosemirror-view"
 import {Node as PMNode} from "prosemirror-model"
-import {tempEditor, findTextNode, flush} from "./view.js"
+import {tempEditor, requireFocus, findTextNode, flush} from "./view.js"
 
 const img = img_({src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAVFBMVEUAAAD/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3BlS5mRQBtSwSFYA+ddhyRaxW0pILg2sz///9zUAa3jCl6VwprSgPxwEb+y0zgsT60iieYcRk7fYG6AAAACnRSTlMAOYbF8wAUjv+pYbspWwAAAHJJREFUGBkFwQlKQDEUBLBM+z64gPc/pyAK1o5JIEm0HeSRBNDWkh2A7FhSa8FaGuuEBBJyVgCArAAAmaCgkIELLpgyXUFvjk7ZZyfau49O+X39AS/fdKa5ecuX9/bq5Mn+SBJt+/nXPJIA2hrak0TbwT8U8zdOEulMLAAAAABJRU5ErkJggg=="})
 
@@ -353,5 +353,14 @@ describe("EditorView", () => {
     let view = tempEditor({doc: doc(p())})
     view.focus()
     ist(getSelection()!.focusOffset, 0)
+  })
+
+  it("restores the selection on DOM focus", async () => {
+    let view = requireFocus(tempEditor({doc: doc(p("one <a>two<b>"))}))
+    view.dom.blur()
+    view.dispatch(view.state.tr.addMark(5, 8, view.state.schema.marks.em.create()))
+    view.dom.focus()
+    await new Promise(r => setTimeout(r, 30))
+    ist(window.getSelection()!.toString(), "two")
   })
 })
