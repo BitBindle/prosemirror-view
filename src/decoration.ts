@@ -405,7 +405,7 @@ export class DecorationSet implements DecorationSource {
       childIndex += 3
     })
 
-    let local = moveSpans(childIndex ? withoutNulls(decorations) : decorations, -offset)
+    let local = moveSpans(childIndex ? withoutNulls(decorations) : decorations, -offset).sort(byPos)
     if (local.length) {
       let cur = new FragmentCursor(doc.content)
       for (let i = 0; i < local.length; i++) if (!local[i].type.valid(doc, local[i], cur)) local.splice(i--, 1)
