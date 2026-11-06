@@ -36,25 +36,20 @@ export function clearReusedRange() {
 // Scans forward and backward through DOM positions equivalent to the
 // given one to see if the two are in the same place (i.e. after a
 // text node vs at the end of that text node)
-export function isEquivalentPosition(
-  node: Node, off: number,
-  targetNode: Node | null, targetOff: number,
-  ignoreSep = false
-) {
-  return targetNode && (scanFor(node, off, targetNode, targetOff, -1, ignoreSep) ||
-                        scanFor(node, off, targetNode, targetOff, 1, ignoreSep))
+export function isEquivalentPosition(node: Node, off: number, targetNode: Node | null, targetOff: number) {
+  return targetNode && (scanFor(node, off, targetNode, targetOff, -1) ||
+                        scanFor(node, off, targetNode, targetOff, 1))
 }
 
 const atomElements = /^(img|br|input|textarea|hr)$/i
 
-function scanFor(node: Node, off: number, targetNode: Node, targetOff: number, dir: number, ignoreSep: boolean) {
+function scanFor(node: Node, off: number, targetNode: Node, targetOff: number, dir: number) {
   for (;;) {
     if (node == targetNode && off == targetOff) return true
     if (off == (dir < 0 ? 0 : nodeSize(node))) {
       let parent = node.parentNode
       if (!parent || !isElt(parent) || hasBlockDesc(node) ||
-          (atomElements.test(node.nodeName) || (node as HTMLElement).contentEditable == "false") &&
-          (!ignoreSep || node.nodeName != "IMG" || (node as HTMLImageElement).src))
+          (atomElements.test(node.nodeName) || (node as HTMLElement).contentEditable == "false"))
         return false
       off = domIndex(node) + (dir < 0 ? 0 : 1)
       node = parent

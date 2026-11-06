@@ -97,25 +97,32 @@ export class DOMSelState {
   }
 
   // Sync the DOM selection to the state selection
-  sync(force?: boolean) {
+  sync(force = false) {
     let {view} = this
     syncNodeSelection(view, view.state.selection)
 
-    let doSync = editorOwnsSelection(view)
-    // Need to delay selection normalization during a native selection
-    // drag on Chrome, or it will cause further dragging to glitch.
-    let mouseDown = view.input.mouseDown
-    if (doSync && !force && mouseDown) {
-      let domSel = this.readRange()
-      if (domSel.anchorNode && this.active && this.range.eq(domSel) &&
-          anchorInRightPlace(view, domSel) && mouseDown.delaySelUpdate()) {
-        doSync = false
+    let sel = view.state.selection
+    if (editorOwnsSelection(view)) {
+      let {desc, start} = innerViewDesc(view.docView, sel.from, sel.to, 0)
+      if (view.cursorWrapper) {
+        selectCursorWrapper(view)
+      } else if (desc instanceof CustomNodeViewDesc && desc.spec.setSelection) {
+        desc.spec.setSelection(sel.anchor - start, sel.head - start, view.root)
+      } else {
+        selectionToDOM(view, force, desc, start)
       }
-    }
-    if (doSync) {
-      selectionToDOM(view, force)
       this.synced = true
     }
+
+    if (sel.visible == view.dom.classList.contains("ProseMirror-hideselection")) {
+      if (sel.visible) {
+        view.dom.classList.remove("ProseMirror-hideselection")
+      } else {
+        view.dom.classList.add("ProseMirror-hideselection")
+        if ("onselectionchange" in document) removeClassOnSelectionChange(view)
+      }
+    }
+
     this.range = StoredDOMSel.from(this.readRange())
   }
 
@@ -231,36 +238,23 @@ function editorOwnsSelection(view: EditorView) {
     hasSelection(view, view.domSel.readRange()) && (!document.activeElement || document.activeElement.contains(view.dom))
 }
 
-function selectionToDOM(view: EditorView, force = false) {
-  if (view.cursorWrapper) {
-    selectCursorWrapper(view)
-  } else {
-    let sel = view.state.selection
-    let {anchor, head} = sel, resetEditableFrom, resetEditableTo
-    if (brokenSelectBetweenUneditable && !(sel instanceof TextSelection)) {
-      if (!sel.$from.parent.inlineContent)
-        resetEditableFrom = temporarilyEditableNear(view, sel.from)
-      if (!sel.empty && !sel.$from.parent.inlineContent)
-        resetEditableTo = temporarilyEditableNear(view, sel.to)
-    }
-    let {desc, start} = innerViewDesc(view.docView, sel.from, sel.to, 0)
-    if (desc instanceof CustomNodeViewDesc && desc.spec.setSelection) {
-      desc.spec.setSelection(anchor - start, head - start, view.root)
-    } else {
-      let anchorDOM = desc.domFromPos(anchor - start, anchor > start ? -1 : 1)
-      let headDOM = head == anchor ? anchorDOM : desc.domFromPos(head - start, head > start ? -1 : 1)
-      setSelection(anchor, head, anchorDOM, headDOM, view, force)
-    }
-    if (brokenSelectBetweenUneditable) {
-      if (resetEditableFrom) resetEditable(resetEditableFrom)
-      if (resetEditableTo) resetEditable(resetEditableTo)
-    }
-    if (sel.visible) {
-      view.dom.classList.remove("ProseMirror-hideselection")
-    } else {
-      view.dom.classList.add("ProseMirror-hideselection")
-      if ("onselectionchange" in document) removeClassOnSelectionChange(view)
-    }
+function selectionToDOM(view: EditorView, force: boolean, desc: ViewDesc, start: number) {
+  let sel = view.state.selection
+  let {anchor, head} = sel, resetEditableFrom, resetEditableTo
+  if (brokenSelectBetweenUneditable && !(sel instanceof TextSelection)) {
+    if (!sel.$from.parent.inlineContent)
+      resetEditableFrom = temporarilyEditableNear(view, sel.from)
+    if (!sel.empty && !sel.$from.parent.inlineContent)
+      resetEditableTo = temporarilyEditableNear(view, sel.to)
+  }
+
+  let anchorDOM = desc.domFromPos(anchor - start, anchor > start ? -1 : 1)
+  let headDOM = head == anchor ? anchorDOM : desc.domFromPos(head - start, head > start ? -1 : 1)
+  setSelection(anchor, head, anchorDOM, headDOM, view, force)
+
+  if (brokenSelectBetweenUneditable) {
+    if (resetEditableFrom) resetEditable(resetEditableFrom)
+    if (resetEditableTo) resetEditable(resetEditableTo)
   }
 }
 
@@ -453,9 +447,4 @@ export function hasSelection(view: EditorView, sel: DOMSelectionRange) {
   } catch(_) {
     return false
   }
-}
-
-function anchorInRightPlace(view: EditorView, domSel: DOMSelectionRange) {
-  let anchorDOM = view.docView.domFromPos(view.state.selection.anchor, 0)
-  return isEquivalentPosition(anchorDOM.node, anchorDOM.offset, domSel.anchorNode!, domSel.anchorOffset, true)
 }

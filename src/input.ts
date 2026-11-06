@@ -335,15 +335,12 @@ abstract class MouseDown {
     this.view.root.removeEventListener("mousemove", this.move as any)
     if (this.view.input.mouseDown == this) this.view.input.mouseDown = null
   }
-
-  delaySelUpdate() { return false }
 }
 
 class LeftMouseDown extends MouseDown {
   startDoc: Node
   selectNode: boolean
   allowDefault: boolean
-  delayedSelectionSync = false
   target: HTMLElement | null
 
   constructor(
@@ -403,9 +400,6 @@ class LeftMouseDown extends MouseDown {
       if (this.mightDrag.setUneditable) this.target.removeAttribute("contentEditable")
       this.view.domObserver.start()
     }
-    if (this.delayedSelectionSync) setTimeout(() => {
-      if (!this.view.isDestroyed) this.view.domSel.sync()
-    })
   }
 
   up(event: MouseEvent) {
@@ -453,12 +447,6 @@ class LeftMouseDown extends MouseDown {
     if (!this.allowDefault && (Math.abs(this.event.x - event.clientX) > 4 ||
         Math.abs(this.event.y - event.clientY) > 4))
       this.allowDefault = true
-  }
-
-  delaySelUpdate() {
-    if (!this.allowDefault) return false
-    this.delayedSelectionSync = true
-    return true
   }
 }
 
