@@ -153,8 +153,11 @@ function skipIgnoredNodesAfter(view: EditorView) {
 }
 
 function isBlockNode(dom: Node) {
-  let desc = dom.pmViewDesc
-  return desc && desc.node && desc.node.isBlock
+  for (let scan: Node | null = dom; scan; scan = scan.parentNode) {
+    let desc = scan.pmViewDesc
+    if (desc) return desc.node ? desc.node.isBlock : false
+  }
+  return false
 }
 
 function textNodeAfter(node: Node | null, offset: number): Text | undefined {
