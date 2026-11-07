@@ -136,12 +136,20 @@ export interface MarkView {
 //
 // They form a doubly-linked mutable tree, starting at `view.docView`.
 
-const NOT_DIRTY = 0, CHILD_DIRTY = 1, CONTENT_DIRTY = 2, NODE_DIRTY = 3
+// Bit field used to track DOM damage to a view structure or its
+// content.
+export const enum Damage {
+  None = 0,
+  Child = 1,     // At least one child has some kind of damage
+  ChildList = 2, // Nodes have been added or removed in the child list, or a mark was damaged
+  Structure = 4, // The node's own structure or that of a wrapping decoration has been damaged
+  Text = 8       // The text content of a text node was changed
+}
 
 // Superclass for the various kinds of descriptions. Defines their
 // basic structure and shared methods.
 export class ViewDesc {
-  dirty = NOT_DIRTY
+  damage = Damage.None
   declare node: Node | null
 
   constructor(
@@ -422,34 +430,19 @@ export class ViewDesc {
     return this.contentDOM && this.contentDOM != this.dom && !this.dom.contains(this.contentDOM)
   }
 
-  // Remove a subtree of the element tree that has been touched
-  // by a DOM change, so that the next update will redraw it.
-  markDirty(from: number, to: number) {
-    for (let offset = 0, i = 0; i < this.children.length; i++) {
-      let child = this.children[i], end = offset + child.size
-      if (offset == end ? from <= end && to >= offset : from < end && to > offset) {
-        let startInside = offset + child.border, endInside = end - child.border
-        if (from >= startInside && to <= endInside) {
-          this.dirty = from == offset || to == end ? CONTENT_DIRTY : CHILD_DIRTY
-          if (from == startInside && to == endInside &&
-              (child.contentLost || child.dom.parentNode != this.contentDOM)) child.dirty = NODE_DIRTY
-          else child.markDirty(from - startInside, to - startInside)
-          return
-        } else {
-          child.dirty = child.dom == child.contentDOM && child.dom.parentNode == this.contentDOM && !child.children.length
-            ? CONTENT_DIRTY : NODE_DIRTY
-        }
-      }
-      offset = end
+  markDamage(damage: Damage) {
+    if (damage) {
+      this.damage |= damage
+      this.markParentDamage()
     }
-    this.dirty = CONTENT_DIRTY
   }
 
-  markParentsDirty() {
-    let level = 1
-    for (let node = this.parent; node; node = node.parent, level++) {
-      let dirty = level == 1 ? CONTENT_DIRTY : CHILD_DIRTY
-      if (node.dirty < dirty) node.dirty = dirty
+  markParentDamage() {
+    for (let cur: ViewDesc = this;;) {
+      let {parent} = cur
+      if (!parent || (parent.damage & Damage.Child)) break
+      parent.damage |= Damage.Child
+      cur = parent
     }
   }
 
@@ -484,7 +477,7 @@ class WidgetViewDesc extends ViewDesc {
   }
 
   matchesWidget(widget: Decoration) {
-    return this.dirty == NOT_DIRTY && widget.type.eq(this.widget.type)
+    return !this.damage && widget.type.eq(this.widget.type)
   }
 
   parseRule() { return {ignore: true} }
@@ -550,21 +543,15 @@ class MarkViewDesc extends ViewDesc {
   }
 
   parseRule() {
-    if ((this.dirty & NODE_DIRTY) || this.mark.type.spec.reparseInView) return null
+    if ((this.damage & Damage.Structure) || this.mark.type.spec.reparseInView) return null
     return {mark: this.mark.type.name, attrs: this.mark.attrs, contentElement: this.contentDOM!}
   }
 
-  matchesMark(mark: Mark) { return this.dirty != NODE_DIRTY && this.mark.eq(mark) }
+  matchesMark(mark: Mark) { return !(this.damage & Damage.Structure) && this.mark.eq(mark) }
 
-  markDirty(from: number, to: number) {
-    super.markDirty(from, to)
-    // Move dirty info to nearest node view
-    if (this.dirty != NOT_DIRTY) {
-      let parent = this.parent!
-      while (!parent.node) parent = parent.parent!
-      if (parent.dirty < this.dirty) parent.dirty = this.dirty
-      this.dirty = NOT_DIRTY
-    }
+  markDamage(damage: Damage) {
+    this.damage |= damage
+    this.parent?.markDamage(Damage.ChildList)
   }
 
   slice(from: number, to: number, view: EditorView) {
@@ -684,7 +671,7 @@ export class NodeViewDesc extends ViewDesc {
   }
 
   matchesNode(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource) {
-    return this.dirty == NOT_DIRTY && node.eq(this.node) &&
+    return !this.damage && node.eq(this.node) &&
       sameOuterDeco(outerDeco, this.outerDeco) && innerDeco.eq(this.innerDeco)
   }
 
@@ -739,7 +726,7 @@ export class NodeViewDesc extends ViewDesc {
     updater.destroyRest()
 
     // Sync the DOM if anything changed
-    if (updater.changed || this.dirty == CONTENT_DIRTY) {
+    if (updater.changed || (this.damage & Damage.ChildList)) {
       // May have to protect focused DOM from being changed if a composition is active
       if (localComposition) this.protectLocalComposition(view, localComposition)
       renderDescs(this.contentDOM!, this.children, view)
@@ -790,8 +777,7 @@ export class NodeViewDesc extends ViewDesc {
   // do so and return true. pos is the position before the node, or -1
   // for the document.
   update(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView, pos: number) {
-    if (this.dirty == NODE_DIRTY ||
-        !node.sameMarkup(this.node)) return false
+    if ((this.damage & Damage.Structure) || !node.sameMarkup(this.node)) return false
     this.updateInner(node, outerDeco, innerDeco, view, pos)
     return true
   }
@@ -801,7 +787,7 @@ export class NodeViewDesc extends ViewDesc {
     this.node = node
     this.innerDeco = innerDeco
     if (this.contentDOM) this.updateChildren(view, pos + 1)
-    this.dirty = NOT_DIRTY
+    this.damage = Damage.None
   }
 
   updateOuterDeco(outerDeco: readonly Decoration[]) {
@@ -847,7 +833,7 @@ export function docViewDesc(doc: Node, outerDeco: readonly Decoration[], innerDe
   return docView
 }
 
-class TextViewDesc extends NodeViewDesc {
+export class TextViewDesc extends NodeViewDesc {
   constructor(parent: ViewDesc | undefined, node: Node, outerDeco: readonly Decoration[],
               innerDeco: DecorationSource, dom: DOMNode, nodeDOM: DOMNode) {
     super(parent, node, outerDeco, innerDeco, dom, null, nodeDOM)
@@ -860,15 +846,15 @@ class TextViewDesc extends NodeViewDesc {
   }
 
   update(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView) {
-    if (this.dirty == NODE_DIRTY || (this.dirty != NOT_DIRTY && !this.inParent()) ||
+    if ((this.damage & Damage.Structure) || (this.damage && !this.inParent()) ||
         !node.sameMarkup(this.node)) return false
     this.updateOuterDeco(outerDeco)
-    if ((this.dirty != NOT_DIRTY || node.text != this.node.text) && node.text != this.nodeDOM.nodeValue) {
+    if (((this.damage & Damage.Text) || node.text != this.node.text) && node.text != this.nodeDOM.nodeValue) {
       this.nodeDOM.nodeValue = node.text!
       if (view.trackWrites == this.nodeDOM) view.trackWrites = null
     }
     this.node = node
-    this.dirty = NOT_DIRTY
+    this.damage = Damage.None
     return true
   }
 
@@ -896,12 +882,6 @@ class TextViewDesc extends NodeViewDesc {
     return new TextViewDesc(this.parent, node, this.outerDeco, this.innerDeco, dom, dom)
   }
 
-  markDirty(from: number, to: number) {
-    super.markDirty(from, to)
-    if (this.dom != this.nodeDOM && (from == 0 || to == this.nodeDOM.nodeValue!.length))
-      this.dirty = NODE_DIRTY
-  }
-
   get domAtom() { return false }
 
   isText(text: string) { return this.node.text == text }
@@ -911,7 +891,7 @@ class TextViewDesc extends NodeViewDesc {
 // around contentEditable terribleness.
 class BufferHackViewDesc extends ViewDesc {
   parseRule() { return {ignore: true} }
-  matchesHack(nodeName: string) { return this.dirty == NOT_DIRTY && this.dom.nodeName == nodeName }
+  matchesHack(nodeName: string) { return !this.damage && this.dom.nodeName == nodeName }
   get domAtom() { return true }
   get ignoreForCoords() { return this.dom.nodeName == "IMG" }
 }
@@ -929,7 +909,7 @@ export class CustomNodeViewDesc extends NodeViewDesc {
   // through. If it does, and there's a `contentDOM` node, our logic
   // updates the children.
   update(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView, pos: number) {
-    if (this.dirty == NODE_DIRTY) return false
+    if (this.damage & Damage.Structure) return false
     if (this.spec.update && (this.node.type == node.type || this.spec.multiType)) {
       let result = this.spec.update(node, outerDeco, innerDeco)
       if (result) this.updateInner(node, outerDeco, innerDeco, view, pos)
@@ -1137,7 +1117,7 @@ class ViewTreeUpdater {
 
     while (keep < depth) {
       this.destroyRest()
-      this.top.dirty = NOT_DIRTY
+      this.top.damage = Damage.None
       this.index = this.stack.pop() as number
       this.top = this.stack.pop() as ViewDesc
       depth--
@@ -1155,7 +1135,7 @@ class ViewTreeUpdater {
       // re-creating its DOM.
       if (found < 0 && this.index < this.top.children.length) {
         let cur = this.top.children[this.index]
-        if (cur instanceof MarkViewDesc && cur.dirty != NODE_DIRTY &&
+        if (cur instanceof MarkViewDesc && !(cur.damage & Damage.Structure) &&
             cur.mark.type == marks[depth].type && cur.spec.update &&
             !this.isLocked(cur.dom) && cur.spec.update(marks[depth])) {
           cur.mark = marks[depth]
@@ -1206,7 +1186,7 @@ class ViewTreeUpdater {
   updateNodeAt(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
                index: number, view: EditorView, pos: number) {
     let child = this.top.children[index] as NodeViewDesc
-    if (child.dirty == NODE_DIRTY && child.dom == child.contentDOM) child.dirty = CONTENT_DIRTY
+    if ((child.damage & Damage.Structure) && child.dom == child.contentDOM) child.damage = Damage.ChildList
     if (!child.update(node, outerDeco, innerDeco, view, pos)) return false
     this.destroyBetween(this.index, index)
     this.index++
@@ -1244,7 +1224,7 @@ class ViewTreeUpdater {
         // and whose decorations match the new ones.
         let locked = this.isLocked(nextDOM) &&
             !(node.isText && next.node && next.node.isText && next.nodeDOM.nodeValue == node.text &&
-              next.dirty != NODE_DIRTY && sameOuterDeco(outerDeco, next.outerDeco))
+              !(next.damage & Damage.Structure) && sameOuterDeco(outerDeco, next.outerDeco))
         if (!locked && next.update(node, outerDeco, innerDeco, view, pos)) {
           this.destroyBetween(this.index, i)
           if (next.dom != nextDOM) this.changed = true
@@ -1254,9 +1234,9 @@ class ViewTreeUpdater {
           this.destroyBetween(this.index, i)
           this.top.children[this.index] = updated
           if (updated.contentDOM) {
-            updated.dirty = CONTENT_DIRTY
+            updated.damage |= Damage.ChildList
             updated.updateChildren(view, pos + 1)
-            updated.dirty = NOT_DIRTY
+            updated.damage = Damage.None
           }
           this.changed = true
           this.index++
@@ -1272,7 +1252,7 @@ class ViewTreeUpdater {
   // identical content, move over its children.
   recreateWrapper(next: NodeViewDesc, node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
                   view: EditorView, pos: number) {
-    if (next.dirty || node.isAtom || !next.children.length ||
+    if (next.damage || node.isAtom || !next.children.length ||
         !next.node.content.eq(node.content) ||
         !sameOuterDeco(outerDeco, next.outerDeco) || !innerDeco.eq(next.innerDeco)) return null
     let wrapper = NodeViewDesc.create(this.top, node, outerDeco, innerDeco, view, pos)

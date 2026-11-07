@@ -666,7 +666,8 @@ export function clearComposition(view: EditorView) {
     view.input.composing = false
     view.input.compositionEndedAt = Date.now()
   }
-  while (view.input.compositionNodes.length > 0) view.input.compositionNodes.pop()!.markParentsDirty()
+  for (let node; node = view.input.compositionNodes.pop();)
+    node.markParentDamage()
 }
 
 export function findCompositionNode(view: EditorView) {
@@ -693,7 +694,7 @@ export function endComposition(view: EditorView, restarting = false) {
   if (browser.android && view.domObserver.flushingSoon >= 0) return
   view.domObserver.forceFlush()
   clearComposition(view)
-  if (restarting || view.docView && view.docView.dirty) {
+  if (restarting || view.docView && view.docView.damage) {
     let sel = selectionFromDOM(view, view.domSel.readRange()), cur = view.state.selection
     if (sel && !sel.eq(cur))
       view.dispatch(view.state.tr.setSelection(sel))

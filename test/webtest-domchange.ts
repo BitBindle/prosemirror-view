@@ -2,6 +2,7 @@ import ist from "ist"
 import {eq, doc, p, pre, h1, a, em, img as img_, br, strong, blockquote} from "prosemirror-test-builder"
 import {EditorState, TextSelection} from "prosemirror-state"
 import {Step} from "prosemirror-transform"
+import {Decoration, DecorationSet} from "prosemirror-view"
 import {tempEditor, findTextNode, flush} from "./view.js"
 
 const img = img_({src: "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="})
@@ -490,5 +491,35 @@ describe("DOM change", () => {
     flush(view)
     ist(steps.length, 1)
     ist((steps[0] as any).slice.content.toString(), '<"𝛽">')
+  })
+
+  it("keeps wrapped text nodes when their content changes", () => {
+    let view = tempEditor({
+      doc: doc(p("abc")),
+      decorations: s => DecorationSet.create(s.doc, [Decoration.inline(1, s.doc.content.size - 1, {class: "hl"})])
+    })
+    let span = view.dom.querySelector(".hl")
+    findTextNode(view.dom, "abc")!.nodeValue = "abcd"
+    flush(view)
+    ist(view.dom.querySelector(".hl"), span)
+  })
+
+  it("repairs stray attributes added to node structure", () => {
+    let view = tempEditor({doc: doc(p("abc"), pre("def"))})
+    view.dom.querySelector("p")!.setAttribute("x", "y")
+    view.dom.querySelector("pre")!.setAttribute("x", "y")
+    view.dom.querySelector("code")!.setAttribute("x", "y")
+    flush(view)
+    ist(view.dom.innerHTML, "<p>abc</p><pre><code>def</code></pre>")
+  })
+
+  it("repairs extra nodes added to content DOM", () => {
+    let view = tempEditor({doc: doc(p("abc"), pre("def"))})
+    view.dom.querySelector("p")!.appendChild(document.createElement("span"))
+    view.dom.querySelector("pre")!.appendChild(document.createElement("img"))
+    let abc = findTextNode(view.dom, "abc")
+    flush(view)
+    ist(view.dom.innerHTML, "<p>abc</p><pre><code>def</code></pre>")
+    ist(findTextNode(view.dom, "abc"), abc)
   })
 })

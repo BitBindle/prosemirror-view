@@ -5,6 +5,7 @@ import {domIndex, selectionCollapsed, parentNode,
 import {hasFocusAndSelection, selectionFromDOM} from "./selection"
 import {EditorView} from "./index"
 import {readDOMChange} from "./domchange"
+import {Damage, TextViewDesc} from "./viewdesc"
 
 const observeOptions = {
   childList: true,
@@ -182,16 +183,13 @@ export class DOMObserver {
       view.domSel.sync()
       view.scrollToSelection()
     } else if (from > -1 || selChange) {
-      if (from > -1) {
-        view.docView.markDirty(from, to)
-        checkCSS(view)
-      }
+      if (from > -1) checkCSS(view)
       if (view.input.badSafariComposition) {
         view.input.badSafariComposition = false
         fixUpBadSafariComposition(view, added)
       }
       readDOMChange(this.view, from, to, selChange, typeOver, added)
-      if (view.docView && view.docView.dirty) view.updateState(view.state)
+      if (view.docView && view.docView.damage) view.updateState(view.state)
       else if (selChange) view.domSel.sync()
     }
   }
@@ -213,8 +211,10 @@ export class DOMObserver {
         added.push(node)
         if (isText(node)) this.lastChangedTextNode = node
       }
-      if (desc.contentDOM && desc.contentDOM != desc.dom && !desc.contentDOM.contains(mut.target))
+      if (desc.contentDOM && desc.contentDOM != desc.dom && !desc.contentDOM.contains(mut.target)) {
+        desc.markDamage(Damage.Structure)
         return {from: desc.posBefore, to: desc.posAfter}
+      }
       let prev = mut.previousSibling, next = mut.nextSibling
       if (browser.ie && browser.ie_version <= 11 && mut.addedNodes.length) {
         // IE11 gives us incorrect next/prev siblings for some
@@ -231,11 +231,14 @@ export class DOMObserver {
       let toOffset = next && next.parentNode == mut.target
           ? domIndex(next) : mut.target.childNodes.length
       let to = desc.localPosFromDOM(mut.target, toOffset, 1)
+      desc.markDamage(desc.contentDOM?.contains(mut.target) ? Damage.ChildList : Damage.Structure)
       return {from, to}
     } else if (mut.type == "attributes") {
+      desc.markDamage(Damage.Structure)
       return {from: desc.posAtStart - desc.border, to: desc.posAtEnd + desc.border}
     } else { // "characterData"
       this.lastChangedTextNode = mut.target as Text
+      desc.markDamage(desc instanceof TextViewDesc && mut.target == desc.nodeDOM ? Damage.Text : Damage.Structure)
       return {
         from: desc.posAtStart,
         to: desc.posAtEnd,
