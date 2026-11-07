@@ -506,11 +506,15 @@ describe("DOM change", () => {
 
   it("repairs stray attributes added to node structure", () => {
     let view = tempEditor({doc: doc(p("abc"), pre("def"))})
+    let abc = findTextNode(view.dom, "abc")
+    let def = findTextNode(view.dom, "def")
     view.dom.querySelector("p")!.setAttribute("x", "y")
     view.dom.querySelector("pre")!.setAttribute("x", "y")
     view.dom.querySelector("code")!.setAttribute("x", "y")
     flush(view)
     ist(view.dom.innerHTML, "<p>abc</p><pre><code>def</code></pre>")
+    ist(findTextNode(view.dom, "abc"), abc)
+    ist(findTextNode(view.dom, "def"), def)
   })
 
   it("repairs extra nodes added to content DOM", () => {
@@ -518,8 +522,24 @@ describe("DOM change", () => {
     view.dom.querySelector("p")!.appendChild(document.createElement("span"))
     view.dom.querySelector("pre")!.appendChild(document.createElement("img"))
     let abc = findTextNode(view.dom, "abc")
+    let def = findTextNode(view.dom, "def")
     flush(view)
     ist(view.dom.innerHTML, "<p>abc</p><pre><code>def</code></pre>")
     ist(findTextNode(view.dom, "abc"), abc)
+    ist(findTextNode(view.dom, "def"), def)
+  })
+
+  it("repairs damage to decoration wrappers", () => {
+    let view = tempEditor({
+      doc: doc(p("abc"), p("def")),
+      decorations: s => DecorationSet.create(s.doc, [
+        Decoration.inline(1, 4, {class: "a"}),
+        Decoration.inline(6, 9, {class: "b"}),
+      ])
+    })
+    view.dom.querySelector(".a")!.setAttribute("x", "y")
+    view.dom.querySelector(".b")!.appendChild(document.createElement("img"))
+    flush(view)
+    ist(view.dom.innerHTML, `<p><span class="a">abc</span></p><p><span class="b">def</span></p>`)
   })
 })

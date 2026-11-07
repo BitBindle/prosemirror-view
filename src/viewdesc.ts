@@ -520,7 +520,7 @@ class CompositionViewDesc extends ViewDesc {
   }
 
   ignoreMutation(mut: ViewMutationRecord) {
-    return mut.type === 'characterData' && mut.target.nodeValue == mut.oldValue
+    return mut.type === "characterData" && mut.target.nodeValue == mut.oldValue
   }
 }
 
@@ -874,7 +874,7 @@ export class TextViewDesc extends NodeViewDesc {
   }
 
   ignoreMutation(mutation: ViewMutationRecord) {
-    return mutation.type != "characterData" && mutation.type != "selection"
+    return false
   }
 
   slice(from: number, to: number, _view?: EditorView) {
@@ -1252,7 +1252,7 @@ class ViewTreeUpdater {
   // identical content, move over its children.
   recreateWrapper(next: NodeViewDesc, node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
                   view: EditorView, pos: number) {
-    if (next.damage || node.isAtom || !next.children.length ||
+    if ((next.damage & (Damage.ChildList | Damage.Child)) || node.isAtom || !next.children.length ||
         !next.node.content.eq(node.content) ||
         !sameOuterDeco(outerDeco, next.outerDeco) || !innerDeco.eq(next.innerDeco)) return null
     let wrapper = NodeViewDesc.create(this.top, node, outerDeco, innerDeco, view, pos)

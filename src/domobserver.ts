@@ -5,7 +5,7 @@ import {domIndex, selectionCollapsed, parentNode,
 import {hasFocusAndSelection, selectionFromDOM} from "./selection"
 import {EditorView} from "./index"
 import {readDOMChange} from "./domchange"
-import {Damage, TextViewDesc} from "./viewdesc"
+import {Damage, TextViewDesc, ViewDesc} from "./viewdesc"
 
 const observeOptions = {
   childList: true,
@@ -197,7 +197,10 @@ export class DOMObserver {
   registerMutation(mut: MutationRecord, added: Node[]) {
     // Ignore mutations inside nodes that were already noted as inserted
     if (added.indexOf(mut.target) > -1) return null
-    let desc = this.view.docView.nearestDesc(mut.target)
+    let desc: ViewDesc | undefined
+    for (let scan: DOMNode | null = mut.target; scan; scan = scan.parentNode) {
+      if (desc = this.view.docView.getDesc(scan)) break
+    }
     if (mut.type == "attributes" &&
         (desc == this.view.docView || mut.attributeName == "contenteditable" ||
          // Firefox sometimes fires spurious events for null/empty styles
