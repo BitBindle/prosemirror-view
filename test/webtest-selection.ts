@@ -332,22 +332,6 @@ describe("EditorView", () => {
     ist(range.toString(), "foobar")
   })
 
-  it("sets selection even if Selection.extend throws DOMException", () => {
-    let originalExtend = window.Selection.prototype.extend
-    window.Selection.prototype.extend = () => {
-      // declare global: DOMException
-      throw new DOMException("failed")
-    }
-    try {
-      let view = tempEditor({doc: doc(p("foo", img), hr(), p(img, "bar"))})
-      setSel(view, NodeSelection.create(view.state.doc, 4))
-      view.dispatchEvent(event(DOWN))
-      ist(view.state.selection.from, 6)
-    } finally {
-      window.Selection.prototype.extend = originalExtend
-    }
-  })
-
   it("doesn't put the cursor after BR hack nodes", () => {
     if (!document.hasFocus()) return
     let view = tempEditor({doc: doc(p())})

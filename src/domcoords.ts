@@ -1,5 +1,5 @@
 import {EditorState} from "prosemirror-state"
-import {nodeSize, textRange, parentNode, caretFromPoint, isElt, isText, contains} from "./dom"
+import {nodeSize, textRange, parentNode, caretFromPoint, isElt, isText, contains, writeSelection} from "./dom"
 import * as browser from "./browser"
 import {EditorView} from "./index"
 
@@ -487,17 +487,14 @@ function endOfTextblockHorizontal(view: EditorView, state: EditorState, dir: "le
     // one character, and see if that moves the cursor out of the
     // textblock (or doesn't move it at all, when at the start/end of
     // the document).
-    let {focusNode: oldNode, focusOffset: oldOff, anchorNode, anchorOffset} = view.domSel.readRange()
+    let range = view.domSel.readRange()
     let oldBidiLevel = (sel as any).caretBidiLevel // Only for Firefox
     ;(sel as any).modify("move", dir, "character")
     let parentDOM = $head.depth ? view.docView.domAfterPos($head.before()) : view.dom
     let {focusNode: newNode, focusOffset: newOff} = view.domSel.readRange()
-    let result = newNode && !contains(parentDOM, newNode) || (oldNode == newNode && oldOff == newOff)
+    let result = newNode && !contains(parentDOM, newNode) || (range.focusNode == newNode && range.focusOffset == newOff)
     // Restore the previous selection
-    try {
-      sel.collapse(anchorNode, anchorOffset)
-      if (oldNode && (oldNode != anchorNode || oldOff != anchorOffset) && sel.extend) sel.extend(oldNode, oldOff)
-    } catch (_) {}
+    writeSelection(sel, range)
     if (oldBidiLevel != null) (sel as any).caretBidiLevel = oldBidiLevel
     return result
   })

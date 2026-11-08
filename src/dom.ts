@@ -135,6 +135,12 @@ export function selectionCollapsed(domSel: DOMSelectionRange) {
                                                   domSel.anchorNode!, domSel.anchorOffset)
 }
 
+export function writeSelection(sel: DOMSelection, range: DOMSelectionRange) {
+  sel.collapse(range.anchorNode, range.anchorOffset)
+  if (range.focusNode != range.anchorNode || range.focusOffset != range.anchorOffset)
+    sel.extend(range.focusNode!, range.focusOffset)
+}
+
 export function keyEvent(keyCode: number, key: string) {
   let event = document.createEvent("Event") as KeyboardEvent
   event.initEvent("keydown", true, true)

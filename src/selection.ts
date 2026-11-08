@@ -3,7 +3,7 @@ import {ResolvedPos} from "prosemirror-model"
 
 import * as browser from "./browser"
 import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed, isElt, isText,
-        contains, DOMNode, DOMSelectionRange, DOMSelection, deepActiveElement} from "./dom"
+        contains, DOMNode, DOMSelectionRange, DOMSelection, deepActiveElement, writeSelection} from "./dom"
 import {EditorView} from "./index"
 import {ViewDesc, NodeViewDesc, CustomNodeViewDesc} from "./viewdesc"
 
@@ -73,13 +73,13 @@ export class DOMSelState {
   }
 
   // Reads the active range from the DOM, if any.
-  readRange(): DOMSelectionRange {
+  readRange(): StoredDOMSel {
     let {view} = this
     let sel: DOMSelection | null | false = view.dom.isConnected !== false && view.domSelection()
     if (!sel) return StoredDOMSel.null
     if (browser.safari && view.root.nodeType === 11 && deepActiveElement(view.dom.ownerDocument) == view.dom)
-      return safariShadowSelectionRange(view, sel) || sel
-    return sel
+      return StoredDOMSel.from(safariShadowSelectionRange(view, sel) || sel)
+    return StoredDOMSel.from(sel)
   }
 
   read() {
@@ -91,7 +91,7 @@ export class DOMSelState {
     }
     this.active = true
     if (this.range.eq(sel)) return false
-    this.range = StoredDOMSel.from(sel)
+    this.range = sel
     this.synced = false
     return true
   }
@@ -123,7 +123,7 @@ export class DOMSelState {
       }
     }
 
-    this.range = StoredDOMSel.from(this.readRange())
+    this.range = this.readRange()
   }
 
   ignore(sel: DOMSelectionRange = this.readRange()) {
@@ -313,33 +313,10 @@ function setSelection(
       isEquivalentPosition(headDOM.node, headDOM.offset, selRange.focusNode!, selRange.focusOffset))
     return
 
-  // Selection.extend can be used to create an 'inverted' selection
-  // (one where the focus is before the anchor), but not all
-  // browsers support it yet.
-  let domSel = view.domSelection()!, domSelExtended = false
-  if ((domSel.extend || anchor == head) && !(brKludge && browser.gecko)) {
-    domSel.collapse(anchorDOM.node, anchorDOM.offset)
-    try {
-      if (anchor != head)
-        domSel.extend(headDOM.node, headDOM.offset)
-      domSelExtended = true
-    } catch (_) {
-      // In some cases with Chrome the selection is empty after calling
-      // collapse, even when it should be valid. This appears to be a bug, but
-      // it is difficult to isolate. If this happens fallback to the old path
-      // without using extend.
-      // Similarly, this could crash on Safari if the editor is hidden, and
-      // there was no selection.
-    }
-  }
-  if (!domSelExtended) {
-    if (anchor > head) { let tmp = anchorDOM; anchorDOM = headDOM; headDOM = tmp }
-    let range = document.createRange()
-    range.setEnd(headDOM.node, headDOM.offset)
-    range.setStart(anchorDOM.node, anchorDOM.offset)
-    domSel.removeAllRanges()
-    domSel.addRange(range)
-  }
+  writeSelection(view.domSelection()!, {
+    focusNode: headDOM.node, focusOffset: headDOM.offset,
+    anchorNode: anchorDOM.node, anchorOffset: anchorDOM.offset
+  })
 }
 
 // Kludge to work around Webkit not allowing a selection to start/end
