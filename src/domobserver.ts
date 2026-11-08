@@ -15,15 +15,12 @@ const observeOptions = {
   attributeOldValue: true,
   subtree: true
 }
-// IE11 has very broken mutation observers, so we also listen to DOMCharacterDataModified
-const useCharData = browser.ie && browser.ie_version <= 11
 
 export class DOMObserver {
   queue: MutationRecord[] = []
   flushingSoon = -1
   flushing = false
   observer: MutationObserver | null = null
-  onCharData: ((e: Event) => void) | null = null
   suppressingSelectionUpdates = false
   lastChangedTextNode: Text | null = null
 
@@ -31,15 +28,7 @@ export class DOMObserver {
     this.observer = window.MutationObserver &&
       new window.MutationObserver(mutations => {
         for (let i = 0; i < mutations.length; i++) this.queue.push(mutations[i])
-        if (browser.ie && browser.ie_version <= 11 && mutations.some(
-          m => m.type == "childList" && m.removedNodes.length ||
-               m.type == "characterData" && m.oldValue!.length > m.target.nodeValue!.length)) {
-          // IE11 will sometimes (on backspacing out a single character
-          // text node after a BR node) call the observer callback
-          // before actually updating the DOM, which will cause
-          // ProseMirror to miss the change (see #930)
-          this.flushSoon()
-        } else if (browser.safari && view.composing && mutations.some(
+        if (browser.safari && view.composing && mutations.some(
           m => m.type == "childList" && m.target.nodeName == "TR")) {
           // Safari does weird stuff when finishing a composition in a
           // table cell, which tends to involve inserting inappropriate
@@ -50,12 +39,6 @@ export class DOMObserver {
           this.flush()
         }
       })
-    if (useCharData) {
-      this.onCharData = e => {
-        this.queue.push({target: e.target as Node, type: "characterData", oldValue: (e as any).prevValue} as MutationRecord)
-        this.flushSoon()
-      }
-    }
   }
 
   flushSoon() {
@@ -76,8 +59,6 @@ export class DOMObserver {
       this.observer.takeRecords()
       this.observer.observe(this.view.dom, observeOptions)
     }
-    if (this.onCharData)
-      this.view.dom.addEventListener("DOMCharacterDataModified", this.onCharData)
   }
 
   stop() {
@@ -89,7 +70,6 @@ export class DOMObserver {
       }
       this.observer.disconnect()
     }
-    if (this.onCharData) this.view.dom.removeEventListener("DOMCharacterDataModified", this.onCharData)
   }
 
   ignoreSelectionChange(sel: DOMSelectionRange) {
@@ -222,15 +202,6 @@ export class DOMObserver {
         return {from: desc.posBefore, to: desc.posAfter}
       }
       let prev = mut.previousSibling, next = mut.nextSibling
-      if (browser.ie && browser.ie_version <= 11 && mut.addedNodes.length) {
-        // IE11 gives us incorrect next/prev siblings for some
-        // insertions, so if there are added nodes, recompute those
-        for (let i = 0; i < mut.addedNodes.length; i++) {
-          let {previousSibling, nextSibling} = mut.addedNodes[i]
-          if (!previousSibling || Array.prototype.indexOf.call(mut.addedNodes, previousSibling) < 0) prev = previousSibling
-          if (!nextSibling || Array.prototype.indexOf.call(mut.addedNodes, nextSibling) < 0) next = nextSibling
-        }
-      }
       let fromOffset = prev && prev.parentNode == mut.target
           ? domIndex(prev) + 1 : 0
       let from = desc.localPosFromDOM(mut.target, fromOffset, -1)

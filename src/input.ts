@@ -726,11 +726,10 @@ function captureCopy(view: EditorView, dom: HTMLElement) {
   }, 50)
 }
 
-// This is very crude, but unfortunately both these browsers _pretend_
-// that they have a clipboard API—all the objects and methods are
-// there, they just don't work, and they are hard to test.
-const brokenClipboardAPI = (browser.ie && browser.ie_version < 15) ||
-      (browser.ios && browser.webkit_version < 604)
+// This is very crude, but unfortunately old iOS Safari versions
+// _pretend_ that they have a clipboard API—all the objects and
+// methods are there, they just don't work, and they are hard to test.
+const brokenClipboardAPI = browser.ios && browser.webkit_version < 604
 
 handlers.copy = editHandlers.cut = (view, _event) => {
   let event = _event as ClipboardEvent

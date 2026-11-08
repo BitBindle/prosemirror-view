@@ -370,15 +370,6 @@ function selectCursorWrapper(view: EditorView) {
   let node = view.cursorWrapper!.dom, img = node.nodeName == "IMG"
   if (img) domSel.collapse(node.parentNode!, domIndex(node) + 1)
   else domSel.collapse(node, 0)
-  // Kludge to kill 'control selection' in IE11 when selecting an
-  // invisible cursor wrapper, since that would result in those weird
-  // resize handles and a selection that considers the absolutely
-  // positioned wrapper, rather than the root editable node, the
-  // focused element.
-  if (!img && !view.state.selection.visible && browser.ie && browser.ie_version <= 11) {
-    ;(node as any).disabled = true
-    ;(node as any).disabled = false
-  }
 }
 
 export function syncNodeSelection(view: EditorView, sel: Selection) {

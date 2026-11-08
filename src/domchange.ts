@@ -163,17 +163,6 @@ export function readDOMChange(view: EditorView, from: number, to: number, selCha
     }
   }
 
-  // IE11 will insert a non-breaking space _ahead_ of the space after
-  // the cursor space when adding a space before another space. When
-  // that happened, adjust the change to cover the space instead.
-  if (browser.ie && browser.ie_version <= 11 && change.endB == change.start + 1 &&
-      change.endA == change.start && change.start > parse.from &&
-      parse.doc.textBetween(change.start - parse.from - 1, change.start - parse.from + 1) == " \u00a0") {
-    change.start--
-    change.endA--
-    change.endB--
-  }
-
   let $from = parse.doc.resolveNoCache(change.start - parse.from)
   let $to = parse.doc.resolveNoCache(change.endB - parse.from)
   let $fromA = doc.resolve(change.start)
@@ -227,12 +216,9 @@ export function readDOMChange(view: EditorView, from: number, to: number, selCha
       // Chrome will sometimes, during composition, report the
       // selection in the wrong place. If it looks like that is
       // happening, don't update the selection.
-      // Edge just doesn't move the cursor forward when you start typing
-      // in an empty block or between br nodes.
       if (sel && !(browser.chrome && view.composing && sel.empty &&
-        (change!.start != change!.endB || view.input.lastChromeDelete < Date.now() - 100) &&
-        (sel.head == chFrom || sel.head == tr.mapping.map(chTo) - 1) ||
-        browser.ie && sel.empty && sel.head == chFrom))
+           (change!.start != change!.endB || view.input.lastChromeDelete < Date.now() - 100) &&
+           (sel.head == chFrom || sel.head == tr.mapping.map(chTo) - 1)))
         tr.setSelection(sel)
     }
     if (compositionID) tr.setMeta("composition", compositionID)

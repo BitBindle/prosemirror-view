@@ -194,12 +194,11 @@ export class EditorView {
 
     if (updateSel) {
       this.domObserver.stop()
-      // Work around an issue in Chrome, IE, and Edge where changing
-      // the DOM around an active selection puts it into a broken
-      // state where the thing the user sees differs from the
-      // selection reported by the Selection object (#710, #973,
-      // #1011, #1013, #1035).
-      let forceSelUpdate = updateDoc && (browser.ie || browser.chrome) && !this.composing &&
+      // Work around an issue in Chrome where changing the DOM around
+      // an active selection puts it into a broken state where the
+      // thing the user sees differs from the selection reported by
+      // the Selection object (#710, #973, #1011, #1013, #1035).
+      let forceSelUpdate = updateDoc && browser.chrome && !this.composing &&
           !prev.selection.empty && !state.selection.empty && selectionContextChanged(prev.selection, state.selection)
       if (updateDoc) {
         // If the node that the selection points into is written to,
@@ -318,21 +317,6 @@ export class EditorView {
 
   /// Query whether the view has focus.
   hasFocus() {
-    // Work around IE not handling focus correctly if resize handles are shown.
-    // If the cursor is inside an element with resize handles, activeElement
-    // will be that element instead of this.dom.
-    if (browser.ie) {
-      // If activeElement is within this.dom, and there are no other elements
-      // setting `contenteditable` to false in between, treat it as focused.
-      let node = this.root.activeElement
-      if (node == this.dom) return true
-      if (!node || !this.dom.contains(node)) return false
-      while (node && this.dom != node && this.dom.contains(node)) {
-        if ((node as HTMLElement).contentEditable == 'false') return false
-        node = node.parentElement
-      }
-      return true
-    }
     return this.root.activeElement == this.dom
   }
 
