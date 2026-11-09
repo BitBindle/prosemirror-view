@@ -357,7 +357,7 @@ handlers.mousedown = (view, _event) => {
       if (active && !active.contains(view.dom)) (active as HTMLElement).blur()
     }
     let mouseDown = view.input.mouseDown = new MouseDown(view, pos, event, type)
-    mouseDown.start()
+    if (!mouseDown.mightDrag) event.preventDefault()
   } else {
     setSelectionOrigin(view, "pointer")
   }
@@ -371,6 +371,7 @@ class MouseDown {
   extend: boolean
   // Information about the node that this may drag
   mightDrag: {node: Node, elt: Element | undefined, pos: number, addAttr: boolean} | boolean
+  didMove = false
   lastPos: number = -1
 
   // Anchor for the selection. With shift held, this will be the
@@ -435,21 +436,8 @@ class MouseDown {
 
     view.root.addEventListener("mouseup", this.up = this.up.bind(this) as any)
     view.root.addEventListener("mousemove", this.move = this.move.bind(this) as any)
-  }
 
-  start() {
-    if (!this.mightDrag) {
-      // Gestures that cannot start a drag run their initial effect
-      // immediately, and stop the event. (Others wait until mousemove
-      // or mouseup.)
-      if (this.maybeRunHandler(this.startPos, this.event)) {
-        this.event.preventDefault()
-        this.done()
-      } else {
-        this.select(this.startPos, true)
-      }
-      this.event.preventDefault()
-    }
+    if (!this.mightDrag) this.select(this.startPos, true)
   }
 
   done() {
@@ -476,7 +464,7 @@ class MouseDown {
     if (this.view.state.doc != this.startDoc) pos = this.view.posAtCoords(eventCoords(event))
     if (!pos) return
 
-    if (this.mightDrag) {
+    if (!this.didMove) {
       this.maybeRunHandler(pos, event) || this.select(pos, true)
     }
     event.preventDefault()
@@ -487,9 +475,11 @@ class MouseDown {
       this.done()
       return
     }
-    if (this.mightDrag &&
-        (Math.abs(this.event.x - event.clientX) > 4 || Math.abs(this.event.y - event.clientY) > 4))
+    if (!this.didMove &&
+        (Math.abs(this.event.x - event.clientX) > 4 || Math.abs(this.event.y - event.clientY) > 4)) {
+      this.didMove = true
       this.mightDrag = false
+    }
     if (!this.mightDrag) {
       let pos = this.view.posAtCoords(eventCoords(event))
       if (pos) this.select(pos, false)
