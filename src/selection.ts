@@ -120,7 +120,7 @@ export class DOMSelState {
           view.dom.classList.remove("ProseMirror-hideselection")
         } else {
           view.dom.classList.add("ProseMirror-hideselection")
-          if ("onselectionchange" in document) removeClassOnSelectionChange(view)
+          removeClassOnSelectionChange(view)
         }
       }
 

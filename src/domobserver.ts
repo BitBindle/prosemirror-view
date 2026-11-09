@@ -20,26 +20,25 @@ export class DOMObserver {
   queue: MutationRecord[] = []
   flushingSoon = -1
   flushing = false
-  observer: MutationObserver | null = null
+  observer: MutationObserver
   suppressingSelectionUpdates = false
   lastChangedTextNode: Text | null = null
   started = false
 
   constructor(readonly view: EditorView) {
-    this.observer = window.MutationObserver &&
-      new window.MutationObserver(mutations => {
-        for (let i = 0; i < mutations.length; i++) this.queue.push(mutations[i])
-        if (browser.safari && view.composing && mutations.some(
-          m => m.type == "childList" && m.target.nodeName == "TR")) {
-          // Safari does weird stuff when finishing a composition in a
-          // table cell, which tends to involve inserting inappropriate
-          // nodes in the table row.
-          view.input.badSafariComposition = true
-          this.flushSoon()
-        } else {
-          this.flush()
-        }
-      })
+    this.observer = new window.MutationObserver(mutations => {
+      for (let i = 0; i < mutations.length; i++) this.queue.push(mutations[i])
+      if (browser.safari && view.composing && mutations.some(
+        m => m.type == "childList" && m.target.nodeName == "TR")) {
+        // Safari does weird stuff when finishing a composition in a
+        // table cell, which tends to involve inserting inappropriate
+        // nodes in the table row.
+        view.input.badSafariComposition = true
+        this.flushSoon()
+      } else {
+        this.flush()
+      }
+    })
   }
 
   flushSoon() {
@@ -56,22 +55,18 @@ export class DOMObserver {
   }
 
   start() {
-    if (this.observer) {
-      this.observer.takeRecords()
-      this.observer.observe(this.view.dom, observeOptions)
-    }
+    this.observer.takeRecords()
+    this.observer.observe(this.view.dom, observeOptions)
     this.started = true
   }
 
   stop() {
-    if (this.observer) {
-      let take = this.observer.takeRecords()
-      if (take.length) {
-        for (let i = 0; i < take.length; i++) this.queue.push(take[i])
-        window.setTimeout(() => this.flush(), 20)
-      }
-      this.observer.disconnect()
+    let take = this.observer.takeRecords()
+    if (take.length) {
+      for (let i = 0; i < take.length; i++) this.queue.push(take[i])
+      window.setTimeout(() => this.flush(), 20)
     }
+    this.observer.disconnect()
     this.started = false
   }
 
@@ -101,7 +96,7 @@ export class DOMObserver {
   }
 
   pendingRecords() {
-    if (this.observer) for (let mut of this.observer.takeRecords()) this.queue.push(mut)
+    for (let mut of this.observer.takeRecords()) this.queue.push(mut)
     return this.queue
   }
 
