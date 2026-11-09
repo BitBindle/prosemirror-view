@@ -274,46 +274,51 @@ let wordRE = /[\w_\u00a1-\uffff]+/g
 try { wordRE = new RegExp("[\\p{L}\\p{N}_]+", "gu") } catch {}
 
 function getWordAt(doc: Node, pos: number) {
-  let $pos = doc.resolve(pos)
-  let parent = $pos.node(), index = $pos.index()
-  let context = "", from = $pos.posAtIndex(index), to = from
-  for (let i = index; i > 0; i--) {
+  let $pos = doc.resolve(pos), parent = $pos.node()
+  let context = "", from = pos, to = pos
+  for (let i = $pos.indexAfter(), sawNonWS = false; i > 0; i--) {
     let prev = parent.child(i - 1)
-    if (!prev.isText) break
-    context = prev.text + context
-    from -= prev.nodeSize
-    if (from < pos - 50) break
-  }
-  for (let i = index; i < parent.childCount; i++) {
-    let next = parent.child(i)
-    if (!next.isText) break
-    context += next.text
-    to += next.nodeSize
-    if (to > pos + 50) break
-  }
-
-  wordRE.lastIndex = 0
-  let lastBefore = from, firstAfter = to, found: {start: number, end: number, word: string} | undefined
-  for (let m; m = wordRE.exec(context);) {
-    let start = m.index + from, end = start + m[0].length
-    if (end < pos) {
-      lastBefore = end
-    } else {
-      if (start > pos) firstAfter = start
-      else found = {start, end, word: m[0]}
-      break
+    if (!prev.text) break
+    let end = from == pos ? pos - $pos.posAtIndex(i - 1) : prev.text.length, start = end
+    for (; start > 0; start--) {
+      if (/\S/.test(prev.text[start - 1])) sawNonWS = true
+      else if (sawNonWS) break
     }
+    context = prev.text.slice(start, end) + context
+    from -= end - start
+    if (start || from < pos - 50) break
+  }
+  for (let i = $pos.index(), sawNonWS = false; i < parent.childCount; i++) {
+    let next = parent.child(i)
+    if (!next.text) break
+    let start = to == pos ? pos - $pos.posAtIndex(i) : 0, end = start
+    for (; end < next.text.length; end++) {
+      if (/\S/.test(next.text[end])) sawNonWS = true
+      else if (sawNonWS) break
+    }
+    context += next.text.slice(start, end)
+    to += end - start
+    if (end < next.text.length || to > pos + 50) break
   }
 
-  if (found) {
-    if ((Intl as any).Segmenter) {
-      for (let segment of new (Intl as any).Segmenter(undefined, {granularity: "word"}).segment(found.word)) {
+  let lastBefore = from, firstAfter = to
+  if ((Intl as any).Segmenter) {
+    for (let segment of new (Intl as any).Segmenter(undefined, {granularity: "word"}).segment(context)) {
+      if (segment.isWordLike) {
         let start = segment.index + from, end = start + segment.segment.length
-        if (segment.isWordLike && start <= pos && end >= pos)
-          return TextSelection.create(doc, start, end)
+        if (end < pos) lastBefore = end
+        else if (start > pos) { firstAfter = start; break }
+        else return TextSelection.create(doc, start, end)
       }
     }
-    return TextSelection.create(doc, found.start, found.end)
+  } else {
+    wordRE.lastIndex = 0
+    for (let m; m = wordRE.exec(context);) {
+      let start = m.index + from, end = start + m[0].length
+      if (end < pos) lastBefore = end
+      else if (start > pos) { firstAfter = start; break }
+      else return TextSelection.create(doc, start, end)
+    }
   }
 
   let before = context.slice(lastBefore - from, pos - from), after = context.slice(pos - from, firstAfter - from)
