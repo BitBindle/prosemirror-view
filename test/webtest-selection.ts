@@ -355,4 +355,11 @@ describe("EditorView", () => {
     flush(view)
     ist(view.state.selection.from, 4)
   })
+
+  it("doesn't re-read selections it just set", () => {
+    let view = requireFocus(tempEditor({doc: doc(p("a"), p("b"))}))
+    view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 3)))
+    flush(view)
+    ist(view.state.selection instanceof NodeSelection)
+  })
 })

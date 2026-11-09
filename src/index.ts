@@ -192,8 +192,7 @@ export class EditorView {
     if (updateDoc || !state.selection.eq(prev.selection)) updateSel = true
     let oldScrollPos = scroll == "preserve" && updateSel && this.dom.style.overflowAnchor == null && storeScrollPos(this)
 
-    if (updateSel) {
-      this.domObserver.stop()
+    if (updateSel) this.domObserver.stopped(() => {
       // Work around an issue in Chrome where changing the DOM around
       // an active selection puts it into a broken state where the
       // thing the user sees differs from the selection reported by
@@ -214,12 +213,11 @@ export class EditorView {
         }
         if (chromeKludge && (!this.trackWrites || !this.dom.contains(this.trackWrites))) forceSelUpdate = true
       }
-      this.domObserver.start()
       if (pendingSel && contains(this.dom, pendingSel.focusNode) && contains(this.dom, pendingSel.anchorNode))
         writeSelection(this.domSelection()!, pendingSel)
       else
         this.domSel.sync(forceSelUpdate)
-    }
+    })
 
     this.updatePluginViews(prev)
     if ((this.dragging as Dragging)?.node && !prev.doc.eq(state.doc))

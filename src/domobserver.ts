@@ -23,6 +23,7 @@ export class DOMObserver {
   observer: MutationObserver | null = null
   suppressingSelectionUpdates = false
   lastChangedTextNode: Text | null = null
+  started = false
 
   constructor(readonly view: EditorView) {
     this.observer = window.MutationObserver &&
@@ -59,6 +60,7 @@ export class DOMObserver {
       this.observer.takeRecords()
       this.observer.observe(this.view.dom, observeOptions)
     }
+    this.started = true
   }
 
   stop() {
@@ -70,6 +72,14 @@ export class DOMObserver {
       }
       this.observer.disconnect()
     }
+    this.started = false
+  }
+
+  stopped<T>(f: () => T): T {
+    if (!this.started) return f()
+    this.stop()
+    try { return f() }
+    finally { this.start() }
   }
 
   ignoreSelectionChange(sel: DOMSelectionRange) {
@@ -103,11 +113,8 @@ export class DOMObserver {
     if (mutations.length) this.queue = []
     if (readSel) view.domSel.read()
 
-    let selChange = false
-    if (!view.domSel.suppress && hasFocusAndSelection(view)) {
-      view.domSel.read()
-      selChange = !view.domSel.synced && !this.ignoreSelectionChange(view.domSel.range)
-    }
+    let selChange = !view.domSel.suppress && !view.domSel.synced && !!hasFocusAndSelection(view) &&
+      !this.ignoreSelectionChange(view.domSel.range)
 
     let from = -1, to = -1, typeOver = false, added: Node[] = []
     if (view.editable) {

@@ -99,31 +99,33 @@ export class DOMSelState {
   // Sync the DOM selection to the state selection
   sync(force = false) {
     let {view} = this
-    syncNodeSelection(view, view.state.selection)
+    view.domObserver.stopped(() => {
+      syncNodeSelection(view, view.state.selection)
 
-    let sel = view.state.selection
-    if (editorOwnsSelection(view)) {
-      let {desc, start} = innerViewDesc(view.docView, sel.from, sel.to, 0)
-      if (view.cursorWrapper) {
-        selectCursorWrapper(view)
-      } else if (desc instanceof CustomNodeViewDesc && desc.spec.setSelection) {
-        desc.spec.setSelection(sel.anchor - start, sel.head - start, view.root)
-      } else {
-        selectionToDOM(view, force, desc, start)
+      let sel = view.state.selection
+      if (editorOwnsSelection(view)) {
+        let {desc, start} = innerViewDesc(view.docView, sel.from, sel.to, 0)
+        if (view.cursorWrapper) {
+          selectCursorWrapper(view)
+        } else if (desc instanceof CustomNodeViewDesc && desc.spec.setSelection) {
+          desc.spec.setSelection(sel.anchor - start, sel.head - start, view.root)
+        } else {
+          selectionToDOM(view, force, desc, start)
+        }
+        this.synced = true
       }
-      this.synced = true
-    }
 
-    if (sel.visible == view.dom.classList.contains("ProseMirror-hideselection")) {
-      if (sel.visible) {
-        view.dom.classList.remove("ProseMirror-hideselection")
-      } else {
-        view.dom.classList.add("ProseMirror-hideselection")
-        if ("onselectionchange" in document) removeClassOnSelectionChange(view)
+      if (sel.visible == view.dom.classList.contains("ProseMirror-hideselection")) {
+        if (sel.visible) {
+          view.dom.classList.remove("ProseMirror-hideselection")
+        } else {
+          view.dom.classList.add("ProseMirror-hideselection")
+          if ("onselectionchange" in document) removeClassOnSelectionChange(view)
+        }
       }
-    }
 
-    this.range = this.readRange()
+      this.range = this.readRange()
+    })
   }
 
   ignore(sel: DOMSelectionRange = this.readRange()) {

@@ -422,9 +422,7 @@ class MouseDown {
         addAttr: !!elt?.draggable
       }
       if (elt && this.mightDrag.addAttr) {
-        view.domObserver.stop()
-        elt.draggable = true
-        view.domObserver.start()
+        view.domObserver.stopped(() => elt.draggable = true)
       }
     } else {
       this.mightDrag = type == "singleClick" && isInSelection(view, event)
@@ -454,9 +452,7 @@ class MouseDown {
     this.view.root.removeEventListener("mousemove", this.move as any)
     if (this.view.input.mouseDown == this) this.view.input.mouseDown = null
     if (typeof this.mightDrag == "object" && this.mightDrag.addAttr) {
-      this.view.domObserver.stop()
-      this.mightDrag.elt!.removeAttribute("draggable")
-      this.view.domObserver.start()
+      this.view.domObserver.stopped(() => (this.mightDrag as any).elt.removeAttribute("draggable"))
     }
   }
 
@@ -920,9 +916,7 @@ function handleDrop(view: EditorView, event: DragEvent, dragging: Dragging | nul
 handlers.focus = view => {
   view.input.lastFocus = Date.now()
   if (!view.focused) {
-    view.domObserver.stop()
-    view.dom.classList.add("ProseMirror-focused")
-    view.domObserver.start()
+    view.domObserver.stopped(() => view.dom.classList.add("ProseMirror-focused"))
     view.focused = true
     view.domSel.read()
     if (!view.domSel.synced) {
@@ -938,9 +932,7 @@ handlers.focus = view => {
 handlers.blur = (view, _event) => {
   let event = _event as FocusEvent
   if (view.focused) {
-    view.domObserver.stop()
-    view.dom.classList.remove("ProseMirror-focused")
-    view.domObserver.start()
+    view.domObserver.stopped(() => view.dom.classList.remove("ProseMirror-focused"))
     if (event.relatedTarget && view.dom.contains(event.relatedTarget as HTMLElement))
       view.domSel.deactivate()
     view.focused = false

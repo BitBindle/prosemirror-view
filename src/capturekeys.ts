@@ -282,9 +282,7 @@ function stopNativeHorizontalDelete(view: EditorView, dir: number) {
 }
 
 function switchEditable(view: EditorView, node: HTMLElement, state: string) {
-  view.domObserver.stop()
-  node.contentEditable = state
-  view.domObserver.start()
+  view.domObserver.stopped(() => node.contentEditable = state)
 }
 
 // Issue #867 / #1090 / https://bugs.chromium.org/p/chromium/issues/detail?id=903821
