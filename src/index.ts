@@ -9,7 +9,7 @@ import {initInput, destroyInput, dispatchEvent, ensureListeners, clearCompositio
 import {DOMSelState} from "./selection"
 import {Decoration, viewDecorations, DecorationSource} from "./decoration"
 import {DOMObserver} from "./domobserver"
-import {DOMSelection, DOMNode, clearReusedRange, isElt, contains, DOMSelectionRange, writeSelection} from "./dom"
+import {DOMSelection, DOMNode, clearReusedRange, isElt} from "./dom"
 import * as browser from "./browser"
 
 export {Decoration, DecorationSet, DecorationAttrs, DecorationSource} from "./decoration"
@@ -156,12 +156,6 @@ export class EditorView {
   }
 
   private updateStateInner(state: EditorState, prevProps: DirectEditorProps) {
-    let pendingSel: DOMSelectionRange | undefined
-    if (!this.domObserver.flushing) {
-      this.domSel.read()
-      if (this.domSel.active && !this.domSel.synced) pendingSel = this.domSel.range
-    }
-
     let prev = this.state, redraw = false, updateSel = false
     // When stored marks are added, stop composition, so that they can
     // be displayed.
@@ -213,10 +207,7 @@ export class EditorView {
         }
         if (chromeKludge && (!this.trackWrites || !this.dom.contains(this.trackWrites))) forceSelUpdate = true
       }
-      if (pendingSel && contains(this.dom, pendingSel.focusNode) && contains(this.dom, pendingSel.anchorNode))
-        writeSelection(this.domSelection()!, pendingSel)
-      else
-        this.domSel.sync(forceSelUpdate)
+      this.domSel.sync(forceSelUpdate)
     })
 
     this.updatePluginViews(prev)
