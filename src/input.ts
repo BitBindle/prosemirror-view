@@ -270,8 +270,8 @@ function selectionForTripleClick(doc: Node, inside: number, selectNodes: boolean
   return null
 }
 
-let wordRE = /[\w\u00a1-\uffff]+/g
-try { wordRE = new RegExp("(?:\\p{L}|\\p{N})+", "gu") } catch {}
+let wordRE = /[\w_\u00a1-\uffff]+/g
+try { wordRE = new RegExp("[\\p{L}\\p{N}_]+", "gu") } catch {}
 
 function getWordAt(doc: Node, pos: number) {
   let $pos = doc.resolve(pos)
