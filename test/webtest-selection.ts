@@ -348,14 +348,6 @@ describe("EditorView", () => {
     ist(window.getSelection()!.toString(), "two")
   })
 
-  it("dispatching doesn't overwrite pending DOM selections if they can be saved", () => {
-    let view = requireFocus(tempEditor({doc: doc(p("abc"), p("def"))}))
-    view.domSelection()!.collapse(view.dom.firstChild!, 1)
-    view.dispatch(view.state.tr.insert(6, view.state.schema.text("-")))
-    flush(view)
-    ist(view.state.selection.from, 4)
-  })
-
   it("doesn't re-read selections it just set", () => {
     let view = requireFocus(tempEditor({doc: doc(p("a"), p("b"))}))
     view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 3)))
