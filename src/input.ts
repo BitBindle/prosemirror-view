@@ -485,7 +485,7 @@ class MouseDown {
       return
     }
     if (!this.didMove &&
-        (Math.abs(this.event.x - event.clientX) > 4 || Math.abs(this.event.y - event.clientY) > 4)) {
+        (Math.abs(this.event.x - event.clientX) > 8 || Math.abs(this.event.y - event.clientY) > 8)) {
       this.didMove = true
       this.mightDrag = false
     }
