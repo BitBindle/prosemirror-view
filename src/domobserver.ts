@@ -19,7 +19,6 @@ const observeOptions = {
 export class DOMObserver {
   queue: MutationRecord[] = []
   flushingSoon = -1
-  flushing = false
   observer: MutationObserver
   suppressingSelectionUpdates = false
   lastChangedTextNode: Text | null = null
@@ -103,7 +102,6 @@ export class DOMObserver {
   flush(readSel = true) {
     let {view} = this
     if (!view.docView || this.flushingSoon > -1) return
-    this.flushing = true
     let mutations = this.pendingRecords()
     if (mutations.length) this.queue = []
     if (readSel) view.domSel.read()
@@ -176,7 +174,6 @@ export class DOMObserver {
       if (view.docView && view.docView.damage) view.updateState(view.state)
       else if (selChange) view.domSel.sync()
     }
-    this.flushing = false
   }
 
   registerMutation(mut: MutationRecord, added: Node[]) {
