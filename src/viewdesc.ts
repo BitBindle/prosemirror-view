@@ -825,9 +825,12 @@ export class NodeViewDesc extends ViewDesc {
 
 // Create a view desc for the top-level document node, to be exported
 // and used by the view class.
-export function docViewDesc(doc: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
-                            dom: HTMLElement, view: EditorView): NodeViewDesc {
-  applyOuterDeco(dom, outerDeco, doc)
+export function docViewDesc(
+  doc: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource,
+  dom: HTMLElement, view: EditorView, prevOuterDeco?: readonly Decoration[]
+): NodeViewDesc {
+  if (!prevOuterDeco) applyOuterDeco(dom, outerDeco, doc)
+  else patchOuterDeco(dom, dom, computeOuterDeco(prevOuterDeco, doc, false), computeOuterDeco(outerDeco, doc, false))
   let docView = new NodeViewDesc(undefined, doc, outerDeco, innerDeco, dom, dom, dom)
   if (docView.contentDOM) docView.updateChildren(view, 0)
   return docView

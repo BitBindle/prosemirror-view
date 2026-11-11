@@ -201,9 +201,9 @@ export class EditorView {
         let chromeKludge = browser.chrome ? (this.trackWrites = this.domSel.range.focusNode) : null
         if (this.composing) this.input.compositionNode = findCompositionNode(this)
         if (redraw || !this.docView.update(state.doc, outerDeco, innerDeco, this, -1)) {
-          this.docView.updateOuterDeco(outerDeco)
+          let prevOuter = this.docView.outerDeco
           this.docView.destroy()
-          this.docView = docViewDesc(state.doc, outerDeco, innerDeco, this.dom, this)
+          this.docView = docViewDesc(state.doc, outerDeco, innerDeco, this.dom, this, prevOuter)
         }
         if (chromeKludge && (!this.trackWrites || !this.dom.contains(this.trackWrites))) forceSelUpdate = true
       }
