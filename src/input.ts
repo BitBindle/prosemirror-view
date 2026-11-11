@@ -407,31 +407,40 @@ class MouseDown {
       this.anchorOffset = {x: event.clientX - startBase.x, y: event.clientY - startBase.y}
     }
 
-    let targetNode: Node, targetPos
-    if (startPos.inside > -1) {
-      targetNode = view.state.doc.nodeAt(startPos.inside)!
-      targetPos = startPos.inside
-    } else {
-      let $pos = view.state.doc.resolve(startPos.pos)
-      targetNode = $pos.parent
-      targetPos = $pos.depth ? $pos.before() : 0
-    }
+    if (type == "singleClick") {
+      let {selection} = view.state
+      let targetNode: Node, targetPos, targetSelected = false
 
-    let {selection} = view.state
-    if (type == "singleClick" && targetNode.type.spec.draggable && targetNode.type.spec.selectable !== false ||
-        selection instanceof NodeSelection && selection.from <= targetPos && selection.to > targetPos) {
-      let elt = view.docView.descAt(targetPos)?.nodeDOM as HTMLElement | undefined
-      this.mightDrag = {
-        node: targetNode,
-        elt,
-        pos: targetPos,
-        addAttr: !!elt?.draggable
+      if (selection instanceof NodeSelection && selection.from <= startPos.pos && selection.to >= startPos.pos) {
+        targetPos = selection.from
+        targetNode = selection.node
+        targetSelected = true
+      } else if (startPos.inside > -1) {
+        targetNode = view.state.doc.nodeAt(startPos.inside)!
+        targetPos = startPos.inside
+      } else {
+        let $pos = view.state.doc.resolve(startPos.pos)
+        targetNode = $pos.parent
+        targetPos = $pos.depth ? $pos.before() : -1
       }
-      if (elt && this.mightDrag.addAttr) {
-        view.domObserver.stopped(() => elt.draggable = true)
+
+      if (targetSelected || targetPos > -1 && targetNode.type.spec.draggable && targetNode.type.spec.selectable !== false) {
+        let elt = view.docView.descAt(targetPos)?.nodeDOM as HTMLElement | undefined
+        this.mightDrag = {
+          node: targetNode,
+          elt,
+          pos: targetPos,
+          addAttr: false
+        }
+        if (elt && !elt.draggable) {
+          this.mightDrag.addAttr = true
+          view.domObserver.stopped(() => elt.draggable = true)
+        }
+      } else {
+        this.mightDrag = isInSelection(view, event)
       }
     } else {
-      this.mightDrag = type == "singleClick" && isInSelection(view, event)
+      this.mightDrag = false
     }
 
     view.root.addEventListener("mouseup", this.up = this.up.bind(this) as any)
