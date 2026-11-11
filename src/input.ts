@@ -117,6 +117,7 @@ export function dispatchKey(view: EditorView, event: KeyboardEvent | "Backspace"
 editHandlers.keydown = (view: EditorView, _event: Event) => {
   let event = _event as KeyboardEvent
   view.input.shiftKey = event.keyCode == 16 || event.shiftKey
+  if (view.input.composing && event.isComposing === false) leaveComposition(view, true)
   if (inOrNearComposition(view, event)) return
   view.input.lastKeyCode = event.keyCode
   view.input.lastKeyCodeTime = Date.now()
@@ -644,16 +645,19 @@ function selectionBeforeUneditable(view: EditorView) {
 }
 
 editHandlers.compositionend = (view, event) => {
-  if (view.composing) {
-    view.input.composing = false
-    view.input.compositionEndedAt = Date.now()
-    view.input.compositionPendingChanges = view.domObserver.pendingRecords().length ? view.input.compositionID : 0
-    view.input.compositionNode = null
-    if (view.input.badSafariComposition) view.domObserver.forceFlush()
-    else if (view.input.compositionPendingChanges) Promise.resolve().then(() => view.domObserver.flush())
-    view.input.compositionID++
-    scheduleComposeEnd(view, 20)
-  }
+  if (view.composing) leaveComposition(view)
+}
+
+function leaveComposition(view: EditorView, sync = false) {
+  view.input.composing = false
+  view.input.compositionEndedAt = Date.now()
+  view.input.compositionPendingChanges = view.domObserver.pendingRecords().length ? view.input.compositionID : 0
+  view.input.compositionNode = null
+  if (view.input.badSafariComposition) view.domObserver.forceFlush()
+  else if (view.input.compositionPendingChanges) Promise.resolve().then(() => view.domObserver.flush())
+  view.input.compositionID++
+  if (sync) endComposition(view)
+  else scheduleComposeEnd(view, 20)
 }
 
 function scheduleComposeEnd(view: EditorView, delay: number) {
@@ -945,6 +949,8 @@ handlers.blur = (view, _event) => {
 
 handlers.beforeinput = (view, _event: Event) => {
   let event = _event as InputEvent
+  if (view.input.composing && event.isComposing === false) leaveComposition(view, true)
+
   // We should probably do more with beforeinput events, but support
   // is so spotty that I'm still waiting to see where they are going.
 
