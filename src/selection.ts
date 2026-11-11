@@ -112,7 +112,7 @@ export class DOMSelState {
         } else {
           selectionToDOM(view, force, desc, start)
         }
-        this.synced = true
+        this.synced = this.active = true
       }
 
       if (sel.visible == view.dom.classList.contains("ProseMirror-hideselection")) {
