@@ -49,8 +49,11 @@ export function initInput(view: EditorView) {
   for (let event in handlers) {
     let handler = handlers[event]
     view.dom.addEventListener(event, view.input.eventHandlers[event] = (event: Event) => {
-      if (eventBelongsToView(view, event) && !runCustomHandler(view, event) &&
-          (view.editable || !(event.type in editHandlers)))
+      if (!eventBelongsToView(view, event)) return
+      if (view.input.composing && (event.type == "keydown" || event.type == "beforeinput") &&
+          (event as KeyboardEvent).isComposing === false)
+        leaveComposition(view, true)
+      if (!runCustomHandler(view, event) && (view.editable || !(event.type in editHandlers)))
         handler(view, event)
     }, passiveHandlers[event] ? {passive: true} : undefined)
   }
@@ -117,8 +120,6 @@ export function dispatchKey(view: EditorView, event: KeyboardEvent | "Backspace"
 editHandlers.keydown = (view: EditorView, _event: Event) => {
   let event = _event as KeyboardEvent
   view.input.shiftKey = event.keyCode == 16 || event.shiftKey
-  if (view.input.composing && event.isComposing === false) leaveComposition(view, true)
-  if (inOrNearComposition(view, event)) return
   view.input.lastKeyCode = event.keyCode
   view.input.lastKeyCodeTime = Date.now()
   view.input.lastKeyDispatched = false
@@ -949,8 +950,6 @@ handlers.blur = (view, _event) => {
 
 handlers.beforeinput = (view, _event: Event) => {
   let event = _event as InputEvent
-  if (view.input.composing && event.isComposing === false) leaveComposition(view, true)
-
   // We should probably do more with beforeinput events, but support
   // is so spotty that I'm still waiting to see where they are going.
 
