@@ -320,8 +320,11 @@ export class EditorView {
   /// DOM](https://developer.mozilla.org/en-US/docs/Web/Web_Components/Shadow_DOM)
   /// root if the editor is inside one.
   get root(): Document | ShadowRoot {
+    let connected = this.dom.isConnected !== false
+    if (!connected) this._root = null
+
     let cached = this._root
-    if (cached == null) for (let search = this.dom.parentNode; search; search = search.parentNode) {
+    if (cached == null && connected) for (let search = this.dom.parentNode; search; search = search.parentNode) {
       if (search.nodeType == 9 || (search.nodeType == 11 && (search as any).host)) {
         if (!(search as any).getSelection)
           Object.getPrototypeOf(search).getSelection = () => (search as DOMNode).ownerDocument!.getSelection()

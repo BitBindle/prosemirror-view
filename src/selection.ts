@@ -52,7 +52,7 @@ export class DOMSelState {
   }
 
   connect() {
-    this.view.dom.ownerDocument.addEventListener("selectionchange", this.onSelectionChange)
+    this.view.root.addEventListener("selectionchange", this.onSelectionChange)
     this.read()
   }
 
