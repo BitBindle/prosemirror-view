@@ -46,18 +46,26 @@ export class DOMSelState {
   // with the state selection
   synced = false
   suppress = false
+  currentDocument: Document | null = null
 
   constructor(readonly view: EditorView) {
     this.onSelectionChange = this.onSelectionChange.bind(this)
   }
 
-  connect() {
-    this.view.root.addEventListener("selectionchange", this.onSelectionChange)
-    this.read()
+  ensureListener() {
+    let doc = this.view.dom.ownerDocument
+    if (doc != this.currentDocument) {
+      if (this.currentDocument) this.currentDocument.removeEventListener("selectionchange", this.onSelectionChange)
+      this.currentDocument = doc
+      doc.addEventListener("selectionchange", this.onSelectionChange)
+    }
   }
 
-  disconnect() {
-    this.view.dom.ownerDocument.removeEventListener("selectionchange", this.onSelectionChange)
+  destroy() {
+    if (this.currentDocument) {
+      this.currentDocument.removeEventListener("selectionchange", this.onSelectionChange)
+      this.currentDocument = null
+    }
     this.active = false
     this.range = StoredDOMSel.null
   }
@@ -83,6 +91,7 @@ export class DOMSelState {
   }
 
   read() {
+    this.ensureListener()
     let sel = hasFocusAndSelection(this.view)
     if (!sel) {
       this.active = false
@@ -98,6 +107,7 @@ export class DOMSelState {
 
   // Sync the DOM selection to the state selection
   sync(force = false) {
+    this.ensureListener()
     let {view} = this
     view.domObserver.stopped(() => {
       syncNodeSelection(view, view.state.selection)

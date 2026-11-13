@@ -92,7 +92,7 @@ export class EditorView {
     this.domObserver = new DOMObserver(this)
     this.domSel = new DOMSelState(this)
     this.domObserver.start()
-    this.domSel.connect()
+    this.domSel.read()
     initInput(this)
     this.updatePluginViews()
   }
@@ -437,7 +437,7 @@ export class EditorView {
   destroy() {
     if (!this.docView) return
     destroyInput(this) // disconnects this.domObserver
-    this.domSel.disconnect()
+    this.domSel.destroy()
     this.destroyPluginViews()
     if (this.mounted) {
       this.docView.update(this.state.doc, [], viewDecorations(this), this, -1)
