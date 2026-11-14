@@ -107,8 +107,9 @@ export class DOMSelState {
 
   // Sync the DOM selection to the state selection
   sync(force = false) {
-    this.ensureListener()
     let {view} = this
+    if (!view.docView) return
+    this.ensureListener()
     view.domObserver.stopped(() => {
       syncNodeSelection(view, view.state.selection)
 
