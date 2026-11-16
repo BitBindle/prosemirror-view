@@ -408,8 +408,10 @@ function clearNodeSelection(view: EditorView) {
 }
 
 export function selectionBetween(view: EditorView, $anchor: ResolvedPos, $head: ResolvedPos, bias?: number) {
-  return view.someProp("createSelectionBetween", f => f(view, $anchor, $head))
+  let sel = view.someProp("createSelectionBetween", f => f(view, $anchor, $head))
     || TextSelection.between($anchor, $head, bias)
+  view.someProp("adjustSelectionFromDOM", f => { sel = f(view, sel) })
+  return sel
 }
 
 export function hasFocusAndSelection(view: EditorView) {

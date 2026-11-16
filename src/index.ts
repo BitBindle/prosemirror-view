@@ -655,6 +655,11 @@ export interface EditorProps<P = any> {
   /// reading a DOM selection between the given anchor and head.
   createSelectionBetween?: (this: P, view: EditorView, anchor: ResolvedPos, head: ResolvedPos) => Selection | null
 
+  /// Check and optionally adjust a selection created from positions
+  /// read from the DOM. Can just return the selection it was given
+  /// when not making adjustments.
+  adjustSelectionFromDOM?: (this: P, view: EditorView, selection: Selection) => Selection
+
   /// The [parser](#model.DOMParser) to use when reading editor changes
   /// from the DOM. Defaults to calling
   /// [`DOMParser.fromSchema`](#model.DOMParser^fromSchema) on the
