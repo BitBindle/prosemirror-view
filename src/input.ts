@@ -502,8 +502,8 @@ class MouseDown {
     if (pos.pos == this.lastPos) return
     this.lastPos = pos.pos
 
-    let {doc} = this.view.state
-    let selection = this.type == "singleClick" ? clickedRange(doc, pos)
+    let {view} = this, {doc} = view.state
+    let selection = this.type == "singleClick" ? clickedRange(view, doc, pos)
       : this.type == "doubleClick" ? getWordAt(doc, pos.pos)
       : selectionForTripleClick(doc, pos.inside, first)
     if (!selection) return
@@ -513,13 +513,13 @@ class MouseDown {
     } else if (!first || this.extend) {
       if (!doc.eq(this.anchorDoc)) this.restoreAnchor()
       if (this.anchorRange && this.anchorRange.from < selection.from)
-        selection = TextSelection.between(doc.resolve(this.anchorRange.from), doc.resolve(selection.to))
+        selection = selectionBetween(view, doc.resolve(this.anchorRange.from), doc.resolve(selection.to))
       else if (this.anchorRange && this.anchorRange.to > selection.to)
-        selection = TextSelection.between(doc.resolve(this.anchorRange.to), doc.resolve(selection.from))
+        selection = selectionBetween(view, doc.resolve(this.anchorRange.to), doc.resolve(selection.from))
     }
 
-    if (!selection.eq(this.view.state.selection))
-      this.view.dispatch(this.view.state.tr.setSelection(selection).setMeta("pointer", true).scrollIntoView())
+    if (!selection.eq(view.state.selection))
+      view.dispatch(view.state.tr.setSelection(selection).setMeta("pointer", true).scrollIntoView())
   }
 
   restoreAnchor() {
@@ -529,7 +529,7 @@ class MouseDown {
       this.anchorRange = null
     } else {
       let {doc} = this.view.state
-      this.anchorRange = this.type == "singleClick" ? clickedRange(doc, pos)
+      this.anchorRange = this.type == "singleClick" ? clickedRange(this.view, doc, pos)
         : this.type == "doubleClick" ? getWordAt(doc, pos.pos)
         : selectionForTripleClick(doc, pos.inside, false)
       this.anchorDoc = this.view.state.doc
@@ -542,13 +542,14 @@ function docBase(view: EditorView) {
   return {x: rect.left - view.dom.scrollLeft, y: rect.top - view.dom.scrollTop}
 }
 
-function clickedRange(doc: Node, pos: {pos: number, inside: number}) {
+function clickedRange(view: EditorView, doc: Node, pos: {pos: number, inside: number}) {
   if (pos.inside > -1) {
     let target = doc.nodeAt(pos.inside)!
     if (target.isAtom && NodeSelection.isSelectable(target))
       return NodeSelection.create(doc, pos.inside)
   }
-  return TextSelection.near(doc.resolve(pos.pos))
+  let $pos = doc.resolve(pos.pos)
+  return selectionBetween(view, $pos, $pos)
 }
 
 function isInSelection(view: EditorView, event: MouseEvent) {
