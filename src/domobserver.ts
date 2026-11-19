@@ -45,11 +45,13 @@ export class DOMObserver {
       this.flushingSoon = window.setTimeout(() => { this.flushingSoon = -1; this.flush() }, 20)
   }
 
-  forceFlush() {
+  forceFlush(always = false) {
     if (this.flushingSoon > -1) {
       window.clearTimeout(this.flushingSoon)
       this.flushingSoon = -1
-      this.flush()
+      this.flush(true)
+    } else if (always) {
+      this.flush(true)
     }
   }
 

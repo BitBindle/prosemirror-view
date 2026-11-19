@@ -127,7 +127,6 @@ editHandlers.keydown = (view: EditorView, _event: Event) => {
   // to be part of a confused sequence of composition events fired,
   // and handling them eagerly tends to corrupt the input.
   if (browser.android && browser.chrome && event.keyCode == 13) return
-  if (event.keyCode != 229) view.domObserver.forceFlush()
 
   // On iOS, if we preventDefault enter key presses, the virtual
   // keyboard gets confused. So the hack here is to set a flag that
@@ -142,11 +141,12 @@ editHandlers.keydown = (view: EditorView, _event: Event) => {
         view.input.lastIOSEnter = 0
       }
     }, 200)
-  } else if (dispatchKey(view, event) || captureKeyDown(view, event)) {
-    event.preventDefault()
-  } else {
-    setSelectionOrigin(view, "key")
+    return
   }
+
+  if (event.keyCode != 229) view.domObserver.forceFlush(true)
+  if (dispatchKey(view, event) || captureKeyDown(view, event)) event.preventDefault()
+  else setSelectionOrigin(view, "key")
 }
 
 editHandlers.keyup = (view, event) => {
