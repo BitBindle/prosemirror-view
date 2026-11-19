@@ -1,3 +1,41 @@
+## 1.43.0 (2026-11-19)
+
+### Breaking changes
+
+Remove Internet Explorer support from the library.
+
+### Bug fixes
+
+Make decoration set child lookup faster by using a binary search.
+
+Fix quadratic complexity in view updates of big nodes with lots of marks.
+
+Fix a crash that could occur when pasting content copied from a ProseMirror editor with a different schema.
+
+Mouse selection is now handled by the library, rather than the browser, to avoid issues with random interruptions and flickering.
+
+Fix a regression that broke passing unsorted arrays of decorations to `DecorationSet.add`.
+
+Fix an issue that could cause odd cursor motion in block nodes with internal structure.
+
+Fix an issue where changes in a text node with a decoration wrapper would needlessly redraw the entire node.
+
+Dispatching a transaction right after the user changes the selection but before the corresponding `selectionchange` fires will now, if possible, no longer overwrite that selection change.
+
+Avoid getting stuck in a composition when a browser fails to fire its compositionend event.
+
+Avoid needlessly resetting DOM attributes when redrawing the full document.
+
+Take care to recompute the editor root when the editor was disconnected.
+
+Only pass `plain` as true to `transformPasted` when the user explicitly chose a plain text paste.
+
+Make sure DOM selection changes and mutations are read before a key is handled.
+
+### New features
+
+The new `adjustSelectionFromDOM` prop can be used to check and adjust selections read from the browser DOM.
+
 ## 1.42.9 (2026-10-31)
 
 ### Bug fixes
