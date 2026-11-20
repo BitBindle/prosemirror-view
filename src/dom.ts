@@ -48,8 +48,8 @@ function scanFor(node: Node, off: number, targetNode: Node, targetOff: number, d
     if (node == targetNode && off == targetOff) return true
     if (off == (dir < 0 ? 0 : nodeSize(node))) {
       let parent = node.parentNode
-      if (!parent || !isElt(parent) || hasBlockDesc(node) ||
-          (atomElements.test(node.nodeName) || (node as HTMLElement).contentEditable == "false"))
+      if (!parent || !isElt(parent) || hasBlockDesc(node) || atomElements.test(node.nodeName) ||
+          (node as HTMLElement).contentEditable == "false")
         return false
       off = domIndex(node) + (dir < 0 ? 0 : 1)
       node = parent
