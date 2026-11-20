@@ -1,7 +1,8 @@
 import {Selection, NodeSelection, TextSelection, AllSelection, EditorState} from "prosemirror-state"
 import {EditorView} from "./index"
 import * as browser from "./browser"
-import {domIndex, selectionCollapsed, hasBlockDesc, isElt, isText, nodeSize} from "./dom"
+import {domIndex, selectionCollapsed, isElt, isText, nodeSize,
+        textNodeBefore, textNodeAfter} from "./dom"
 
 function moveSelectionBlock(state: EditorState, dir: number) {
   let {$anchor, $head} = state.selection
@@ -158,34 +159,6 @@ function isBlockNode(dom: Node) {
     if (desc) return desc.node ? desc.node.isBlock : false
   }
   return false
-}
-
-function textNodeAfter(node: Node | null, offset: number): Text | undefined {
-  while (node && offset == node.childNodes.length && !hasBlockDesc(node)) {
-    offset = domIndex(node) + 1
-    node = node.parentNode
-  }
-  while (node && offset < node.childNodes.length) {
-    let next = node.childNodes[offset]
-    if (isText(next)) return next
-    if (isElt(next) && next.contentEditable == "false") break
-    node = next
-    offset = 0
-  }
-}
-
-function textNodeBefore(node: Node | null, offset: number): Text | undefined {
-  while (node && !offset && !hasBlockDesc(node)) {
-    offset = domIndex(node)
-    node = node.parentNode
-  }
-  while (node && offset) {
-    let next = node.childNodes[offset - 1]
-    if (isText(next)) return next
-    if (isElt(next) && next.contentEditable == "false") break
-    node = next
-    offset = node.childNodes.length
-  }
 }
 
 function setSelFocus(view: EditorView, node: Node, offset: number) {
