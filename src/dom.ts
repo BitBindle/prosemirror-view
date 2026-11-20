@@ -48,7 +48,7 @@ function scanFor(node: Node, off: number, targetNode: Node, targetOff: number, d
     if (node == targetNode && off == targetOff) return true
     if (off == (dir < 0 ? 0 : nodeSize(node))) {
       let parent = node.parentNode
-      if (!parent || !isElt(parent) || hasBlockDesc(node) || atomElements.test(node.nodeName) ||
+      if (!parent || !isElt(parent) || hasNodeDesc(node) || atomElements.test(node.nodeName) ||
           (node as HTMLElement).contentEditable == "false")
         return false
       off = domIndex(node) + (dir < 0 ? 0 : 1)
@@ -58,6 +58,8 @@ function scanFor(node: Node, off: number, targetNode: Node, targetOff: number, d
       if (isElt(child) && child.contentEditable == "false") {
         if (child.pmViewDesc?.ignoreForSelection) off += dir
         else return false
+      } else if (hasNodeDesc(child) || atomElements.test(child.nodeName)) {
+        return false
       } else {
         node = child
         off = dir < 0 ? nodeSize(node) : 0
@@ -86,7 +88,7 @@ export function textNodeBefore(node: Node, offset: number) {
       if ((node as HTMLElement).contentEditable == "false") return null
       node = node.childNodes[offset - 1]
       offset = nodeSize(node)
-    } else if (node.parentNode && !hasBlockDesc(node)) {
+    } else if (node.parentNode && !hasNodeDesc(node, true)) {
       offset = domIndex(node)
       node = node.parentNode
     } else {
@@ -102,7 +104,7 @@ export function textNodeAfter(node: Node, offset: number) {
       if (node.contentEditable == "false") return null
       node = node.childNodes[offset]
       offset = 0
-    } else if (node.parentNode && !hasBlockDesc(node)) {
+    } else if (node.parentNode && !hasNodeDesc(node, true)) {
       offset = domIndex(node) + 1
       node = node.parentNode
     } else {
@@ -122,10 +124,10 @@ export function isOnEdge(node: Node, offset: number, parent: Node) {
   }
 }
 
-export function hasBlockDesc(dom: Node) {
+function hasNodeDesc(dom: Node, isBlock = false) {
   let desc
   for (let cur: Node | null = dom; cur; cur = cur.parentNode) if (desc = cur.pmViewDesc) break
-  return desc && desc.node && desc.node.isBlock && (desc.dom == dom || desc.contentDOM == dom)
+  return desc && desc.node && (!isBlock || desc.node.isBlock) && (desc.dom == dom || desc.contentDOM == dom)
 }
 
 // Work around Chrome issue https://bugs.chromium.org/p/chromium/issues/detail?id=447523
