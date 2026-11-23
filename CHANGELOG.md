@@ -1,3 +1,11 @@
+## 1.43.1 (2026-11-23)
+
+### Bug fixes
+
+Make sure the selection is properly synced to the inside of an inline node with content when coming from right outside it.
+
+Fix an issue where drag selection no longer worked in an uneditable editor.
+
 ## 1.43.0 (2026-11-19)
 
 ### Breaking changes
