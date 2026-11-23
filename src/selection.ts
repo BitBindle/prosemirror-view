@@ -114,7 +114,7 @@ export class DOMSelState {
       syncNodeSelection(view, view.state.selection)
 
       let sel = view.state.selection
-      if (editorOwnsSelection(view)) {
+      if (view.input.mouseDown || editorOwnsSelection(view)) {
         let {desc, start} = innerViewDesc(view.docView, sel.from, sel.to, 0)
         if (view.cursorWrapper) {
           selectCursorWrapper(view)
