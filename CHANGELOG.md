@@ -1,3 +1,19 @@
+## 1.44.0 (2026-11-24)
+
+### Bug fixes
+
+Fix an issue on Safari where clicking an unfocused editor at its current cursor position would reset the selection to the document start.
+
+Make `posAtCoords` return a more appropriate position for coordinates next to a line-wrapped textblock.
+
+When putting the cursor on a line wrap point with the mouse, try to make the DOM cursor show up on the proper side of the wrap point.
+
+Make moving the selection into an uneditable editor with a double-click work.
+
+### New features
+
+`posAtCoords` now returns an affinity value that suggests which side of the position the coords are associated with.
+
 ## 1.43.1 (2026-11-23)
 
 ### Bug fixes
