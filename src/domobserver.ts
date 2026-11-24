@@ -160,7 +160,7 @@ export class DOMObserver {
     // start of the document after focus, restore the selection from
     // the state
     if (from < 0 && selChange && view.domSel.active && view.input.lastFocus > Date.now() - 200 &&
-        Math.max(view.input.lastTouch, view.input.lastClick.time) < Date.now() - 300 &&
+        view.input.lastTouch < Date.now() - 300 &&
         selectionCollapsed(view.domSel.range) && (newSel = selectionFromDOM(view, view.domSel.range)) &&
         newSel.eq(Selection.near(view.state.doc.resolve(0), 1))) {
       view.input.lastFocus = 0
