@@ -347,7 +347,7 @@ export class EditorView {
   /// coordinates, and its `inside` property holds the position of the
   /// inner node that the position falls inside of, or -1 if it is at
   /// the top level, not in any node.
-  posAtCoords(coords: {left: number, top: number}): {pos: number, inside: number} | null {
+  posAtCoords(coords: {left: number, top: number}): {pos: number, inside: number, affinity: -1 | 0 | 1} | null {
     return posAtCoords(this, coords)
   }
 

@@ -154,8 +154,8 @@ export class DOMSelState {
 // Used to work around the fact that is is rather hard to get the
 // selection in a shadow root in Safari.
 function safariShadowSelectionRange(view: EditorView, selection: DOMSelection): DOMSelectionRange | null {
-  if ((selection as any).getComposedRanges) {
-    let range = (selection as any).getComposedRanges(view.root)[0] as StaticRange
+  if (selection.getComposedRanges) {
+    let range = selection.getComposedRanges({shadowRoots: [view.root as ShadowRoot]})[0] as StaticRange
     if (range) return rangeToSelectionRange(view, range)
   }
 

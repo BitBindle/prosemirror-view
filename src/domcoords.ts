@@ -1,5 +1,6 @@
 import {EditorState} from "prosemirror-state"
-import {nodeSize, textRange, parentNode, caretFromPoint, isElt, isText, contains, writeSelection} from "./dom"
+import {nodeSize, textRange, parentNode, caretFromPoint, isElt, isText, contains,
+        domIndex, hasNodeDesc, writeSelection} from "./dom"
 import * as browser from "./browser"
 import {EditorView} from "./index"
 
@@ -27,6 +28,24 @@ function clientRect(node: HTMLElement): Rect {
   // Make sure scrollbar width isn't included in the rectangle
   return {left: rect.left, right: rect.left + node.clientWidth * scaleX,
           top: rect.top, bottom: rect.top + node.clientHeight * scaleY}
+}
+
+function rectNextTo(node: Node, offset: number, dir: -1 | 1): Rect | null {
+  for (;;) {
+    if (dir < 0 ? offset : offset < nodeSize(node)) {
+      if (isText(node))
+        return singleRect(textRange(node, offset + (dir < 0 ? -1 : 0), offset + (dir > 0 ? 1 : 0)), -dir)
+      let next = node.childNodes[dir < 0 ? offset - 1 : offset]
+      if (isText(next)) { node = next; offset = dir < 0 ? next.nodeValue!.length : 0 }
+      else if (isElt(next)) return singleRect(next, -dir)
+      else return null
+    } else if (hasNodeDesc(node, true) || !node.parentNode) {
+      return null
+    } else {
+      offset = domIndex(node) + (dir < 0 ? 0 : 1)
+      node = node.parentNode
+    }
+  }
 }
 
 export function scrollRectIntoView(view: EditorView, rect: Rect, startDOM: Node) {
@@ -214,16 +233,36 @@ function targetKludge(dom: HTMLElement, coords: {top: number, left: number}) {
   return dom
 }
 
-function posFromElement(view: EditorView, elt: HTMLElement, coords: {top: number, left: number}) {
+function posFromElement(
+  view: EditorView,
+  elt: HTMLElement,
+  coords: {top: number, left: number}
+): {pos: number, affinity: -1 | 0 | 1} {
   let {node, offset} = findOffsetInNode(elt, coords), bias = -1
   if (isElt(node) && !node.firstChild) {
     let rect = node.getBoundingClientRect()
     bias = rect.left != rect.right && coords.left > (rect.left + rect.right) / 2 ? 1 : -1
   }
-  return view.docView.posFromDOM(node, offset, bias)
+  return {pos: view.docView.posFromDOM(node, offset, bias), affinity: affinityFromCoords(node, offset, coords)}
 }
 
-function posFromCaret(view: EditorView, node: Node, offset: number, coords: {top: number, left: number}) {
+function affinityFromCoords(node: Node, offset: number, coords: {top: number, left: number}): -1 | 0 | 1 {
+  let before = rectNextTo(node, offset, -1), after = rectNextTo(node, offset, 1)
+  if (!before) return 1
+  if (!after) return -1
+  if (before.bottom <= after.top) // Different lines
+    return coords.top > (before.bottom + after.top) / 2 ? 1 : -1
+  // Same line
+  let beforeMid = (before.left + before.right) / 2, afterMid = (after.left + after.right) / 2
+  return Math.abs(coords.left - beforeMid) < Math.abs(coords.left - afterMid) ? -1 : 1
+}
+
+function posFromCaret(
+  view: EditorView,
+  node: Node,
+  offset: number,
+  coords: {top: number, left: number}
+): {pos: number, affinity: -1 | 0 | 1} | null {
   // Browser (in caretPosition/RangeFromPoint) will agressively
   // normalize towards nearby inline nodes. Since we are interested in
   // positions between block nodes too, we first walk up the hierarchy
@@ -248,12 +287,14 @@ function posFromCaret(view: EditorView, node: Node, offset: number, coords: {top
         // If we are inside a leaf, return the side of the leaf closer to the coords
         let before = desc.node.isBlock ? coords.top < (rect.top + rect.bottom) / 2
           : coords.left < (rect.left + rect.right) / 2
-        return before ? desc.posBefore : desc.posAfter
+        return {pos: before ? desc.posBefore : desc.posAfter, affinity: before ? 1 : -1}
       }
     }
     cur = desc.dom.parentNode!
   }
-  return outsideBlock > -1 ? outsideBlock : view.docView.posFromDOM(node, offset, -1)
+  if (outsideBlock > -1) return {pos: outsideBlock, affinity: 0}
+  return {pos: view.docView.posFromDOM(node, offset, -1),
+          affinity: affinityFromCoords(node, offset, coords)}
 }
 
 function elementFromPoint(element: HTMLElement, coords: {top: number, left: number}, box: Rect): HTMLElement {
@@ -282,7 +323,7 @@ export function posAtCoords(view: EditorView, coords: {top: number, left: number
 
   let elt = ((view.root as any).elementFromPoint ? view.root : doc)
               .elementFromPoint(coords.left, coords.top) as HTMLElement
-  let pos
+  let pos: number | undefined, affinity: -1 | 0 | 1 = 0
   if (!elt || !view.dom.contains(elt)) {
     let box = view.dom.getBoundingClientRect()
     if (!inRect(coords, box)) return null
@@ -317,18 +358,20 @@ export function posAtCoords(view: EditorView, coords: {top: number, left: number
     // Suspiciously specific kludge to work around caret*FromPoint
     // never returning a position at the end of the document
     if (node == view.dom && offset == node.childNodes.length - 1 && isElt(node.lastChild!) &&
-        coords.top > node.lastChild.getBoundingClientRect().bottom)
+        coords.top > node.lastChild.getBoundingClientRect().bottom) {
       pos = view.state.doc.content.size
     // Ignore positions directly after a BR, since caret*FromPoint
     // 'round up' positions that would be more accurately placed
     // before the BR node.
-    else if (offset == 0 || !isElt(node) || node.childNodes[offset - 1].nodeName != "BR")
-      pos = posFromCaret(view, node, offset, coords)
+    } else if (offset == 0 || !isElt(node) || node.childNodes[offset - 1].nodeName != "BR") {
+      let found = posFromCaret(view, node, offset, coords)
+      if (found) ({pos, affinity} = found)
+    }
   }
-  if (pos == null) pos = posFromElement(view, elt, coords)
+  if (pos == null) ({pos, affinity} = posFromElement(view, elt, coords))
 
   let desc = view.docView.nearestDesc(elt, true)
-  return {pos, inside: desc ? desc.posAtStart - desc.border : -1}
+  return {pos, inside: desc ? desc.posAtStart - desc.border : -1, affinity}
 }
 
 function nonZero(rect: Rect) {

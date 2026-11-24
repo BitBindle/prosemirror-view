@@ -124,7 +124,7 @@ export function isOnEdge(node: Node, offset: number, parent: Node) {
   }
 }
 
-function hasNodeDesc(dom: Node, isBlock = false) {
+export function hasNodeDesc(dom: Node, isBlock = false) {
   let desc
   for (let cur: Node | null = dom; cur; cur = cur.parentNode) if (desc = cur.pmViewDesc) break
   return desc && desc.node && (!isBlock || desc.node.isBlock) && (desc.dom == dom || desc.contentDOM == dom)

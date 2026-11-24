@@ -388,7 +388,7 @@ class MouseDown {
 
   constructor(
     readonly view: EditorView,
-    readonly startPos: {pos: number, inside: number},
+    readonly startPos: {pos: number, inside: number, affinity: -1 | 0 | 1},
     readonly event: MouseEvent,
     readonly type: string // single/double/tripleClick
   ) {
@@ -471,7 +471,7 @@ class MouseDown {
 
     if (!this.view.dom.contains(event.target as HTMLElement)) return
 
-    let pos: {pos: number, inside: number} | null = this.startPos
+    let pos: {pos: number, inside: number, affinity: -1 | 0 | 1} | null = this.startPos
     if (this.view.state.doc != this.startDoc) pos = this.view.posAtCoords(eventCoords(event))
     if (!pos) return
 
@@ -498,7 +498,7 @@ class MouseDown {
     event.preventDefault()
   }
 
-  select(pos: {pos: number, inside: number}, first: boolean) {
+  select(pos: {pos: number, inside: number, affinity: -1 | 0 | 1}, first: boolean) {
     if (pos.pos == this.lastPos) return
     this.lastPos = pos.pos
 
@@ -542,14 +542,14 @@ function docBase(view: EditorView) {
   return {x: rect.left - view.dom.scrollLeft, y: rect.top - view.dom.scrollTop}
 }
 
-function clickedRange(view: EditorView, doc: Node, pos: {pos: number, inside: number}) {
+function clickedRange(view: EditorView, doc: Node, pos: {pos: number, inside: number, affinity: -1 | 0 | 1}) {
   if (pos.inside > -1) {
     let target = doc.nodeAt(pos.inside)!
     if (target.isAtom && NodeSelection.isSelectable(target))
       return NodeSelection.create(doc, pos.inside)
   }
   let $pos = doc.resolve(pos.pos)
-  return selectionBetween(view, $pos, $pos)
+  return selectionBetween(view, $pos, $pos, undefined)
 }
 
 function isInSelection(view: EditorView, event: MouseEvent) {
