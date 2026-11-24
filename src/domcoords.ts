@@ -246,6 +246,10 @@ function posFromElement(
   return {pos: view.docView.posFromDOM(node, offset, bias), affinity: affinityFromCoords(node, offset, coords)}
 }
 
+function horizDist(x: number, rect: Rect) {
+  return x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0
+}
+
 function affinityFromCoords(node: Node, offset: number, coords: {top: number, left: number}): -1 | 0 | 1 {
   let before = rectNextTo(node, offset, -1), after = rectNextTo(node, offset, 1)
   if (!before) return 1
@@ -253,8 +257,7 @@ function affinityFromCoords(node: Node, offset: number, coords: {top: number, le
   if (before.bottom <= after.top) // Different lines
     return coords.top > (before.bottom + after.top) / 2 ? 1 : -1
   // Same line
-  let beforeMid = (before.left + before.right) / 2, afterMid = (after.left + after.right) / 2
-  return Math.abs(coords.left - beforeMid) < Math.abs(coords.left - afterMid) ? -1 : 1
+  return horizDist(coords.left, before) < horizDist(coords.left, after) ? -1 : 1
 }
 
 function posFromCaret(

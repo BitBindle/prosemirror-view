@@ -261,7 +261,7 @@ describe("EditorView", () => {
   }
 
   it("assigns a proper affinity to inline coordinate positions", () => {
-    let view = tempEditor({doc: doc(p("abc ", img, " def"))})
+    let view = tempEditor({doc: doc(p("abcd", img, "efgh"))})
     let bCoords = view.coordsAtPos(2)
     ist(aff(view.posAtCoords({left: bCoords.left - 2, top: bCoords.top + 5})), "2<")
     ist(aff(view.posAtCoords({left: bCoords.left + 2, top: bCoords.top + 5})), "2>")
@@ -278,7 +278,9 @@ describe("EditorView", () => {
   it("assigns a proper affinity for coordinates at wrap points", () => {
     let view = tempEditor({doc: doc(p("abc ".repeat(300)))})
     let top = view.coordsAtPos(1), rect = view.dom.getBoundingClientRect()
-    ist(view.posAtCoords({left: rect.right, top: top.top + 5})?.affinity, -1)
+    let afterLine1 = view.posAtCoords({left: rect.right, top: top.top + 5})!
+    ist(afterLine1.pos, view.state.doc.content.size - 2, "<")
+    ist(afterLine1.affinity, -1)
     let beforeLine2 = view.posAtCoords({left: rect.left, top: top.bottom + 10})!
     ist(beforeLine2.affinity, 1)
     ist(beforeLine2.pos, 1, ">")
