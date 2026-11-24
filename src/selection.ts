@@ -115,7 +115,7 @@ export class DOMSelState {
       syncNodeSelection(view, view.state.selection)
 
       let sel = view.state.selection
-      if (view.input.mouseDown || editorOwnsSelection(view)) {
+      if (view.input.mouseSelecting || editorOwnsSelection(view)) {
         let {desc, start} = innerViewDesc(view.docView, sel.from, sel.to, 0)
         if (view.cursorWrapper) {
           selectCursorWrapper(view)
@@ -327,8 +327,9 @@ function setSelection(
       isEquivalentPosition(headDOM.node, headDOM.offset, selRange.focusNode!, selRange.focusOffset))
     return
 
-  let domSel = view.domSelection()!, affinity = view.input.pendingAffinity
-  if (affinity && anchor == head && view.input.pendingAffinityFor == anchor) {
+  let domSel = view.domSelection()!, mouse = view.input.mouseSelecting
+  if (mouse && mouse.affinity && anchor == head && mouse.pos == anchor) {
+    let {affinity} = mouse
     // Kludge to set DOM selection affinity on line boundaries: put the
     // selection to the side of the target position, and then move it
     // back with Selection.modify and see if it lands in the right spot.
