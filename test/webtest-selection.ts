@@ -279,7 +279,9 @@ describe("EditorView", () => {
     let view = tempEditor({doc: doc(p("abc ".repeat(300)))})
     let top = view.coordsAtPos(1), rect = view.dom.getBoundingClientRect()
     ist(view.posAtCoords({left: rect.right, top: top.top + 5})?.affinity, -1)
-    ist(view.posAtCoords({left: rect.left, top: top.bottom + 10})?.affinity, 1)
+    let beforeLine2 = view.posAtCoords({left: rect.left, top: top.bottom + 10})!
+    ist(beforeLine2.affinity, 1)
+    ist(beforeLine2.pos, 1, ">")
   })
 
   it("makes arrow motion go through selectable inline nodes", () => {

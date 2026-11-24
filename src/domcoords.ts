@@ -266,28 +266,25 @@ function posFromCaret(
   // Browser (in caretPosition/RangeFromPoint) will agressively
   // normalize towards nearby inline nodes. Since we are interested in
   // positions between block nodes too, we first walk up the hierarchy
-  // of nodes to see if there are block nodes that the coordinates
-  // fall outside of. If so, we take the position before/after that
-  // block. If not, we call `posFromDOM` on the raw node/offset.
+  // of nodes to see if there are parent block nodes that the
+  // coordinates fall vertically outside of.
   let outsideBlock = -1
-  for (let cur = node, sawBlock = false;;) {
-    if (cur == view.dom) break
+  for (let cur = node; cur != view.dom;) {
     let desc = view.docView.nearestDesc(cur, true), rect
     if (!desc) return null
-    if (isElt(desc.dom) && (desc.node.isBlock && desc.parent || !desc.contentDOM) &&
-        // Ignore elements with zero-size bounding rectangles
-        ((rect = desc.dom.getBoundingClientRect()).width || rect.height)) {
-      if (desc.node.isBlock && desc.parent && !/^T(R|BODY|HEAD|FOOT)$/.test(desc.dom!.nodeName)) {
-        // Only apply the horizontal test to the innermost block. Vertical for any parent.
-        if (!sawBlock && rect.left > coords.left || rect.top > coords.top) outsideBlock = desc.posBefore
-        else if (!sawBlock && rect.right < coords.left || rect.bottom < coords.top) outsideBlock = desc.posAfter
-        sawBlock = true
-      }
-      if (!desc.contentDOM && outsideBlock < 0 && !desc.node.isText) {
+    // Ignore elements with zero-size bounding rectangles
+    if (isElt(desc.dom) && ((rect = desc.dom.getBoundingClientRect()).width || rect.height)) {
+      if (!desc.contentDOM && !desc.node.isText &&
+          coords.left >= rect.left && coords.left <= rect.right &&
+          coords.top >= rect.top && coords.top <= rect.bottom) {
         // If we are inside a leaf, return the side of the leaf closer to the coords
         let before = desc.node.isBlock ? coords.top < (rect.top + rect.bottom) / 2
           : coords.left < (rect.left + rect.right) / 2
         return {pos: before ? desc.posBefore : desc.posAfter, affinity: before ? 1 : -1}
+      }
+      if (desc.node.isBlock && desc.parent && !/^T(R|BODY|HEAD|FOOT)$/.test(desc.dom!.nodeName) &&
+          (coords.top < rect.top || coords.top > rect.bottom)) {
+        outsideBlock = coords.top < rect.top ? desc.posBefore : desc.posAfter
       }
     }
     cur = desc.dom.parentNode!
