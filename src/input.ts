@@ -37,6 +37,10 @@ export class InputState {
   compositionNodes: ViewDesc[] = []
   compositionEndedAt = -2e8
   compositionID = 1
+  // These are set by mouse selection to make the selection sync try
+  // to set the proper affinity on the DOM selection
+  pendingAffinity: -1 | 0 | 1 = 0
+  pendingAffinityFor = -1
   badSafariComposition = false
   // Set to a composition ID when there are pending changes at compositionend
   compositionPendingChanges = 0
@@ -518,8 +522,14 @@ class MouseDown {
         selection = selectionBetween(view, doc.resolve(this.anchorRange.to), doc.resolve(selection.from))
     }
 
-    if (!selection.eq(view.state.selection))
+    if (!selection.eq(view.state.selection)) {
+      if (selection.empty && selection instanceof TextSelection) {
+        view.input.pendingAffinity = pos.affinity
+        view.input.pendingAffinityFor = selection.head
+      }
       view.dispatch(view.state.tr.setSelection(selection).setMeta("pointer", true).scrollIntoView())
+      view.input.pendingAffinityFor = -1
+    }
   }
 
   restoreAnchor() {

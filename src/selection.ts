@@ -2,8 +2,9 @@ import {TextSelection, NodeSelection, Selection} from "prosemirror-state"
 import {ResolvedPos} from "prosemirror-model"
 
 import * as browser from "./browser"
-import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed, isElt, isText,
-        contains, DOMNode, DOMSelectionRange, DOMSelection, deepActiveElement, writeSelection} from "./dom"
+import {isEquivalentPosition, domIndex, isOnEdge, selectionCollapsed, isElt, isText, nodeSize,
+        contains, DOMNode, DOMSelectionRange, DOMSelection, deepActiveElement, writeSelection,
+        textNodeBefore, textNodeAfter} from "./dom"
 import {EditorView} from "./index"
 import {ViewDesc, NodeViewDesc, CustomNodeViewDesc} from "./viewdesc"
 
@@ -326,7 +327,32 @@ function setSelection(
       isEquivalentPosition(headDOM.node, headDOM.offset, selRange.focusNode!, selRange.focusOffset))
     return
 
-  writeSelection(view.domSelection()!, {
+  let domSel = view.domSelection()!, affinity = view.input.pendingAffinity
+  if (affinity && anchor == head && view.input.pendingAffinityFor == anchor) {
+    // Kludge to set DOM selection affinity on line boundaries: put the
+    // selection to the side of the target position, and then move it
+    // back with Selection.modify and see if it lands in the right spot.
+    let {node, offset} = headDOM, targetNode: Text | undefined | null, targetOffset = 0
+    if (isText(node) && (affinity > 0 ? offset < nodeSize(node) : offset > 0)) {
+      targetNode = node
+      targetOffset = offset + affinity
+    } else {
+      targetNode = (affinity > 0 ? textNodeAfter : textNodeBefore)(node, offset)
+      if (targetNode) targetOffset = affinity > 0 ? 1 : targetNode.nodeValue!.length - 1
+    }
+    if (targetNode) {
+      domSel.collapse(targetNode, targetOffset)
+      domSel.modify("move", affinity > 0 ? "backward" : "forward", "lineboundary")
+      let {focusNode, focusOffset} = domSel
+      if (browser.safari && view.root.nodeType == 11) {
+        let ranges = domSel.getComposedRanges({shadowRoots: [view.root as ShadowRoot]})
+        if (ranges.length) { focusNode = ranges[0].startContainer; focusOffset = ranges[0].startOffset }
+      }
+      if (isEquivalentPosition(node, offset, focusNode, focusOffset)) return
+    }
+  }
+
+  writeSelection(domSel, {
     focusNode: headDOM.node, focusOffset: headDOM.offset,
     anchorNode: anchorDOM.node, anchorOffset: anchorDOM.offset
   })
