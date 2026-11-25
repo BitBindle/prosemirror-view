@@ -554,7 +554,7 @@ function clickedRange(view: EditorView, doc: Node, pos: {pos: number, inside: nu
       return NodeSelection.create(doc, pos.inside)
   }
   let $pos = doc.resolve(pos.pos)
-  return selectionBetween(view, $pos, $pos)
+  return selectionBetween(view, $pos, $pos, pos.affinity)
 }
 
 function isInSelection(view: EditorView, event: MouseEvent) {

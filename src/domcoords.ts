@@ -271,7 +271,7 @@ function posFromCaret(
   // positions between block nodes too, we first walk up the hierarchy
   // of nodes to see if there are parent block nodes that the
   // coordinates fall vertically outside of.
-  let outsideBlock = -1
+  let outsideBlock = -1, outsideAffinity: -1 | 0 | 1 = 0
   for (let cur = node; cur != view.dom;) {
     let desc = view.docView.nearestDesc(cur, true), rect
     if (!desc) return null
@@ -287,12 +287,12 @@ function posFromCaret(
       }
       if (desc.node.isBlock && desc.parent && !/^T(R|BODY|HEAD|FOOT)$/.test(desc.dom!.nodeName) &&
           (coords.top < rect.top || coords.top > rect.bottom)) {
-        outsideBlock = coords.top < rect.top ? desc.posBefore : desc.posAfter
+        [outsideBlock, outsideAffinity] = coords.top < rect.top ? [desc.posBefore, 1] : [desc.posAfter, -1]
       }
     }
     cur = desc.dom.parentNode!
   }
-  if (outsideBlock > -1) return {pos: outsideBlock, affinity: 0}
+  if (outsideBlock > -1) return {pos: outsideBlock, affinity: outsideAffinity}
   return {pos: view.docView.posFromDOM(node, offset, -1),
           affinity: affinityFromCoords(node, offset, coords)}
 }
