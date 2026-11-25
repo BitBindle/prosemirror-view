@@ -35,7 +35,7 @@ export class InputState {
   compositionNode: Text | null = null
   composingTimeout = -1
   compositionNodes: ViewDesc[] = []
-  compositionEndedAt = -2e8
+  compositionEndedAt = 0
   compositionID = 1
   // Set during a selection change originated by mouse handling
   mouseSelecting: {affinity: -1 | 0 | 1, pos: number} | null = null
@@ -52,7 +52,15 @@ export function initInput(view: EditorView) {
     let handler = handlers[event]
     view.dom.addEventListener(event, view.input.eventHandlers[event] = (event: Event) => {
       if (!eventBelongsToView(view, event)) return
-      if (view.input.composing && (event.type == "keydown" || event.type == "beforeinput") &&
+      let {type} = event
+      // Ignore Enter right after composition on Safari, which fires
+      // compositionend and keyboard events in the wrong order when an
+      // IME (like Japanese) confirms the input with Enter.
+      if (browser.safari && (type == "keydown" || type == "keypress") &&
+          (event as KeyboardEvent).key == "Enter" && view.input.compositionEndedAt > Date.now() - 200)
+        return
+      if (view.input.composing &&
+          (event.type == "keydown" || event.type == "beforeinput") &&
           (event as KeyboardEvent).isComposing === false)
         leaveComposition(view, true)
       if (!runCustomHandler(view, event) && (view.editable || !(event.type in editHandlers)))
@@ -146,7 +154,7 @@ editHandlers.keydown = (view: EditorView, _event: Event) => {
     return
   }
 
-  if (event.keyCode != 229) view.domObserver.forceFlush(true)
+//  if (event.keyCode != 229) view.domObserver.forceFlush(true)
   if (dispatchKey(view, event) || captureKeyDown(view, event)) event.preventDefault()
   else setSelectionOrigin(view, "key")
 }
@@ -157,8 +165,7 @@ editHandlers.keyup = (view, event) => {
 
 editHandlers.keypress = (view, _event) => {
   let event = _event as KeyboardEvent
-  if (inOrNearComposition(view, event) || !event.charCode ||
-      event.ctrlKey && !event.altKey || browser.mac && event.metaKey) return
+  if (!event.charCode || event.ctrlKey && !event.altKey || browser.mac && event.metaKey) return
 
   if (view.someProp("handleKeyPress", f => f(view, event))) {
     event.preventDefault()
@@ -583,25 +590,6 @@ handlers.touchmove = view => {
 }
 
 handlers.contextmenu = view => endComposition(view)
-
-function inOrNearComposition(view: EditorView, event: Event) {
-  if (view.composing) return true
-  // See https://www.stum.de/2016/06/24/handling-ime-events-in-javascript/.
-  // On Japanese input method editors (IMEs), the Enter key is used to confirm character
-  // selection. On Safari, when Enter is pressed, compositionend and keydown events are
-  // emitted. The keydown event triggers newline insertion, which we don't want.
-  // This method returns true if the keydown event should be ignored.
-  // We only ignore it once, as pressing Enter a second time *should* insert a newline.
-  // Furthermore, the keydown event timestamp must be close to the compositionEndedAt timestamp.
-  // This guards against the case where compositionend is triggered without the keyboard
-  // (e.g. character confirmation may be done with the mouse), and keydown is triggered
-  // afterwards- we wouldn't want to ignore the keydown event in this case.
-  if (browser.safari && Math.abs(Date.now() - view.input.compositionEndedAt) < 500) {
-    view.input.compositionEndedAt = -2e8
-    return true
-  }
-  return false
-}
 
 // Drop active composition after 5 seconds of inactivity on Android
 const timeoutComposition = browser.android ? 5000 : -1
