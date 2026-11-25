@@ -154,7 +154,7 @@ editHandlers.keydown = (view: EditorView, _event: Event) => {
     return
   }
 
-//  if (event.keyCode != 229) view.domObserver.forceFlush(true)
+  if (event.keyCode != 229) view.domObserver.forceFlush(true)
   if (dispatchKey(view, event) || captureKeyDown(view, event)) event.preventDefault()
   else setSelectionOrigin(view, "key")
 }
