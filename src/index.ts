@@ -183,7 +183,7 @@ export class EditorView {
     let scroll = prev.plugins != state.plugins && !prev.doc.eq(state.doc) ? "reset"
         : (state as any).scrollToSelection > (prev as any).scrollToSelection ? "to selection" : "preserve"
     let updateDoc = redraw || !this.docView.matchesNode(state.doc, outerDeco, innerDeco)
-    if (updateDoc || !state.selection.eq(prev.selection)) updateSel = true
+    if (updateDoc || !state.selection.eq(prev.selection) || !this.domSel.synced && this.domSel.active) updateSel = true
     let oldScrollPos = scroll == "preserve" && updateSel && this.dom.style.overflowAnchor == null && storeScrollPos(this)
 
     if (updateSel) this.domObserver.stopped(() => {

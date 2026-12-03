@@ -528,7 +528,7 @@ class MouseDown {
         selection = selectionBetween(view, doc.resolve(this.anchorRange.to), doc.resolve(selection.from))
     }
 
-    if (!selection.eq(view.state.selection)) {
+    if (first || !selection.eq(view.state.selection)) {
       view.input.mouseSelecting = pos
       view.dispatch(view.state.tr.setSelection(selection).setMeta("pointer", true).scrollIntoView())
       view.input.mouseSelecting = null
