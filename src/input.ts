@@ -286,6 +286,7 @@ try { wordRE = new RegExp("[\\p{L}\\p{N}_]+", "gu") } catch {}
 
 function getWordAt(doc: Node, pos: number) {
   let $pos = doc.resolve(pos), parent = $pos.node()
+  if (!parent.inlineContent) return null
   let context = "", from = pos, to = pos
   for (let i = $pos.indexAfter(), sawNonWS = false; i > 0; i--) {
     let prev = parent.child(i - 1)
