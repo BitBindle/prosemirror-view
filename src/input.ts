@@ -15,7 +15,7 @@ import {ViewDesc} from "./viewdesc"
 // to invoke when the event fires.
 const handlers: {[event: string]: (view: EditorView, event: Event) => void} = {}
 const editHandlers: {[event: string]: (view: EditorView, event: Event) => void} = {}
-const passiveHandlers: Record<string, boolean> = {touchstart: true, touchmove: true}
+const passiveHandlers: Record<string, boolean> = {touchstart: true, touchmove: true, touchend: true, touchcancel: true}
 
 export class InputState {
   shiftKey = false
@@ -30,6 +30,7 @@ export class InputState {
   lastIOSEnterFallbackTimeout = -1
   lastFocus = 0
   lastTouch = 0
+  activeTouch: {start: number, left: number, top: number} | null = null
   lastChromeDelete = 0
   composing = false
   compositionNode: Text | null = null
@@ -183,6 +184,12 @@ editHandlers.keypress = (view, _event) => {
 }
 
 function eventCoords(event: MouseEvent) { return {left: event.clientX, top: event.clientY} }
+
+function touchCoords(event: TouchEvent) {
+  if (event.touches.length != 1) return null
+  let touch = event.touches[0]
+  return {left: touch.clientX, top: touch.clientY}
+}
 
 function isNear(event: MouseEvent, click: {x: number, y: number}) {
   let dx = click.x - event.clientX, dy = click.y - event.clientY
@@ -344,10 +351,22 @@ function getWordAt(doc: Node, pos: number) {
 const selectNodeModifier: keyof MouseEvent = browser.mac ? "metaKey" : "ctrlKey"
 
 handlers.mousedown = (view, _event) => {
-  let event = _event as MouseEvent, now = Date.now()
+  let event = _event as MouseEvent, now = Date.now(), coords = eventCoords(event)
   view.input.shiftKey = event.shiftKey
-  if (view.input.lastTouch > now - 500) return false // Ignore touch interaction
   endComposition(view)
+
+  if (view.input.lastTouch > now - 300) { // Triggered by a touch
+    let active = view.input.activeTouch
+    view.input.activeTouch = null
+    // If this looks like a tap, run single click handling
+    if (active && active.start > now - 400 &&
+        Math.max(Math.abs(active.left - coords.left), Math.abs(active.top - coords.top)) < 10) {
+      let pos = view.posAtCoords(coords)
+      if (pos != null && handleSingleClick(view, pos.pos, pos.inside, event, false))
+        return true
+    }
+    return false
+  }
 
   let type = "singleClick"
   if (now - view.input.lastClick.time < 500 && isNear(event, view.input.lastClick) && !event[selectNodeModifier] &&
@@ -359,7 +378,7 @@ handlers.mousedown = (view, _event) => {
 
   if (view.input.mouseDown) view.input.mouseDown.done()
 
-  let pos = view.posAtCoords(eventCoords(event))
+  let pos = view.posAtCoords(coords)
   if (!pos) return
 
   if (event.button == 0) {
@@ -579,15 +598,26 @@ function isInSelection(view: EditorView, event: MouseEvent) {
   return false
 }
 
-handlers.touchstart = view => {
+handlers.touchstart = (view, event) => {
   view.input.lastTouch = Date.now()
   endComposition(view)
   setSelectionOrigin(view, "pointer")
+  let pos = touchCoords(event as TouchEvent)
+  if (pos) view.input.activeTouch = {start: Date.now(), ...pos}
 }
 
 handlers.touchmove = view => {
   view.input.lastTouch = Date.now()
   setSelectionOrigin(view, "pointer")
+}
+
+handlers.touchend = view => {
+  view.input.lastTouch = Date.now()
+}
+
+handlers.touchcancel = view => {
+  view.input.lastTouch = Date.now()
+  view.input.activeTouch = null
 }
 
 handlers.contextmenu = view => endComposition(view)
