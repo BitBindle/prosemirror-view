@@ -6,9 +6,9 @@ The license is MIT, as upstream (`LICENSE`).
 
 ## Branches and tags
 
-- `main` holds the upstream history and the commits of the fork on top of it.
-- The upstream tags (`1.44.1` and older) are the upstream releases.
+- `main` holds the upstream history and the commits of the fork on top of it. The fork starts at the upstream tag 1.44.1, commit `ee4ae31` ("Mark version 1.44.1").
 - The `v<version>` tags are the releases of the fork. The workflow `publish.yml` creates them.
+- The repository has no upstream tags. Fetch them from the remote `upstream` (see "Update to a new upstream version").
 
 ## Changes to upstream
 
@@ -61,7 +61,9 @@ Do these steps once, before the first release:
 
 ## Update to a new upstream version
 
-1. Run `git fetch upstream --tags`.
-2. Merge the upstream tag into `main`, for example `git merge 1.45.0`. Do not rebase `main`: the release tags point to its commits.
-3. Fix the conflicts, run `npm install`, and run `npm test`.
-4. Open a pull request.
+1. If the clone has no remote `upstream`, run `git remote add upstream https://code.haverbeke.berlin/prosemirror/prosemirror-view`.
+2. Run `git fetch upstream --tags`.
+3. Merge the upstream tag into `main`, for example `git merge 1.45.0`. Do not rebase `main`: the release tags point to its commits.
+4. Fix the conflicts. Keep the upstream version in `package.json`: the next release counts from it.
+5. Run `npm install` and `npm test`.
+6. Open a pull request.
