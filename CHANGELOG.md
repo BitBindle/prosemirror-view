@@ -1,3 +1,17 @@
+## 1.44.1 (2026-12-04)
+
+### Bug fixes
+
+Bias selection normalization for clicks between textblocks using the position of the click.
+
+Restore the workaround for Safari's out-of-order key events when confirming a composition with Enter, which had stopped working in 1.43.0.
+
+Fix a bug that caused a double-click between textblocks to create an invalid text selection.
+
+Avoid briefly showing the default selection at the start of the document when focusing the editor by clicking it.
+
+Make sure simple touchscreen taps run click handling logic, which they stopped doing in 1.43.0.
+
 ## 1.44.0 (2026-11-24)
 
 ### Bug fixes
