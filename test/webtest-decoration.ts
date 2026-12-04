@@ -149,6 +149,36 @@ describe("DecorationSet", () => {
       })
     })
 
+    it("does not scan node decorations for each child", () => {
+      let paragraphs = [], decorations: Decoration[] = []
+      for (let i = 0; i < 2000; i++) {
+        paragraphs.push(p("abc"))
+        if (i % 4) decorations.push(Decoration.node(i * 5, i * 5 + 5, {class: "n" + i}))
+      }
+      let d = doc(...paragraphs), set = DecorationSet.create(d, decorations.slice())
+      let reads = 0
+      for (let dec of decorations) for (let prop of ["from", "to", "type"]) {
+        let value = (dec as any)[prop]
+        Object.defineProperty(dec, prop, {get() { reads++; return value }})
+      }
+      for (let round = 0; round < 2; round++) d.forEach((node, offset) => set.forChild(offset, node))
+      ist(reads, decorations.length, "<=")
+    })
+
+    it("finds inline decorations added to a set after a child lookup", () => {
+      let paragraphs = [], decorations = []
+      for (let i = 0; i < 20; i++) {
+        paragraphs.push(p("abc"))
+        if (i % 4) decorations.push(Decoration.node(i * 5, i * 5 + 5, {}))
+      }
+      let d = doc(...paragraphs), set = DecorationSet.create(d, decorations)
+      d.forEach((node, offset) => set.forChild(offset, node))
+      let added = set.add(d, [Decoration.inline(52, 63, {})])
+      ist(set.forChild(50, d.child(10)).locals(d.child(10)).length, 0)
+      ist(arrayStr(added.forChild(50, d.child(10)).locals(d.child(10))), "1-3")
+      ist(arrayStr(added.forChild(55, d.child(11)).locals(d.child(11))), "0-3")
+    })
+
     it("returns no decorations for a leaf node", () => {
       let d = doc(p("abc")), set = build(d, {from: 2, to: 3})
       ist(set.forChild(0, schema.nodes.horizontal_rule.create()), DecorationSet.empty)

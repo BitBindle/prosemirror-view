@@ -303,6 +303,9 @@ export class DecorationSet implements DecorationSource {
   local: readonly Decoration[]
   /// @internal
   children: readonly (number | DecorationSet)[]
+  // The inline decorations in `local`, computed on the first call to
+  // `forChild`. Only those can apply to a child node.
+  private inlineLocal: readonly Decoration[] | null = null
 
   /// @internal
   constructor(local: readonly Decoration[], children: readonly (number | DecorationSet)[]) {
@@ -472,9 +475,10 @@ export class DecorationSet implements DecorationSource {
       }
     }
     let start = offset + 1, end = start + node.content.size
-    for (let i = 0; i < this.local.length; i++) {
-      let dec = this.local[i]
-      if (dec.from < end && dec.to > start && (dec.type instanceof InlineType)) {
+    let inline = this.inlineLocal || (this.inlineLocal = this.local.filter(InlineType.is))
+    for (let i = 0; i < inline.length; i++) {
+      let dec = inline[i]
+      if (dec.from < end && dec.to > start) {
         let from = Math.max(start, dec.from) - start, to = Math.min(end, dec.to) - start
         if (from < to) (local || (local = [])).push(dec.copy(from, to))
       }
