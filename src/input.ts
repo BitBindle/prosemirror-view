@@ -363,9 +363,9 @@ handlers.mousedown = (view, _event) => {
         Math.max(Math.abs(active.left - coords.left), Math.abs(active.top - coords.top)) < 10) {
       let pos = view.posAtCoords(coords)
       if (pos != null && handleSingleClick(view, pos.pos, pos.inside, event, false))
-        return true
+        event.preventDefault()
     }
-    return false
+    return
   }
 
   let type = "singleClick"
