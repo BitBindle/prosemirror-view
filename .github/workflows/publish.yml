@@ -1,0 +1,73 @@
+# Publishes the next patch version of @bitbindle/prosemirror-view to npm, with provenance, and creates the GitHub
+# release v<version> with generated release notes. A person starts it from the Actions tab. FORK.md describes the
+# versions and the setup.
+name: Publish
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# Two runs at the same time would compute the same version.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # create the tag and the release
+      id-token: write # npm provenance and npm trusted publishing
+    steps:
+      - name: Check that the repository is public
+        if: github.event.repository.private
+        run: |
+          echo "::error::npm provenance needs a public source repository. Make BitBindle/prosemirror-view public."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the tags give the released versions and the upstream base
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm test
+
+      - name: Compute the version
+        id: version
+        run: |
+          npm view @bitbindle/prosemirror-view versions --json > "$RUNNER_TEMP/npm-versions.json" || true
+          version="$(node .github/scripts/next-version.mjs "$RUNNER_TEMP/npm-versions.json")"
+          upstream="$(git describe --tags --match '[0-9]*.[0-9]*.[0-9]*' --abbrev=0)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+          echo "Version $version, based on upstream $upstream."
+
+      - name: Publish to npm
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          # With npm trusted publishing set up for this workflow, npm uses the OIDC token and NPM_TOKEN can be empty.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm version "$VERSION" --no-git-tag-version
+          npm publish --provenance --access public
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          UPSTREAM: ${{ steps.version.outputs.upstream }}
+        run: |
+          gh release create "v$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --notes "Based on upstream prosemirror-view $UPSTREAM. Package: https://www.npmjs.com/package/@bitbindle/prosemirror-view/v/$VERSION" \
+            --generate-notes

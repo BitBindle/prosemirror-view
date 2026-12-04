@@ -1,0 +1,67 @@
+# @bitbindle/prosemirror-view
+
+This repository is a fork of [prosemirror-view](https://code.haverbeke.berlin/prosemirror/prosemirror-view), the view component of ProseMirror.
+BitBindle publishes it to npm as `@bitbindle/prosemirror-view`.
+The license is MIT, as upstream (`LICENSE`).
+
+## Branches and tags
+
+- `main` holds the upstream history and the commits of the fork on top of it.
+- The upstream tags (`1.44.1` and older) are the upstream releases.
+- The `v<version>` tags are the releases of the fork. The workflow `publish.yml` creates them.
+
+## Changes to upstream
+
+| Commit | Change |
+| --- | --- |
+| "Publish the fork as @bitbindle/prosemirror-view" | The package name, the repository URL, a lockfile, and a test runner for the Chromium of Playwright. |
+| "Only scan inline decorations in DecorationSet.forChild" | `forChild` reads only the inline decorations of a set. A set with many node decorations on top-level nodes made each redraw cost (top-level nodes) x (node decorations). |
+
+## Build and test
+
+1. Run `npm ci`. The script `prepare` builds `dist/` and `test/*.js`.
+2. Run `npx playwright install chromium` once.
+3. Run `npm test`.
+
+`test/run-browser-tests.cjs` runs the upstream browser tests in the Chromium of Playwright.
+Its list `knownFailures` names upstream tests that also fail on the upstream source. The runner reports them, but they do not fail the run.
+The workflow `ci.yml` runs the tests for each pull request and each push to `main`.
+
+## Versions
+
+The version in `package.json` is the upstream version that the fork is based on.
+Each release is the next patch version in the same major.minor line.
+It is higher than the upstream version and than each release of the fork in that line.
+For example, the first release on upstream 1.44.1 is 1.44.2, and the next is 1.44.3.
+A release version does not match the upstream release with the same number. The release notes name the upstream base.
+`.github/scripts/next-version.mjs` computes the version from `package.json`, the `v*` tags and the versions on npm.
+
+## Release
+
+1. Merge the changes into `main`.
+2. In the Actions tab, run the workflow "Publish" on `main`.
+
+The workflow runs these steps:
+
+1. It runs the tests.
+2. It computes the version.
+3. It publishes the package to npm with provenance.
+4. It creates the GitHub release `v<version>` for the commit, with release notes that GitHub generates from the merged pull requests.
+
+The workflow does not commit the version. The tag of the release marks the commit that the package was built from.
+
+## Setup
+
+Do these steps once, before the first release:
+
+1. Make this repository public. npm provenance needs a public source repository, and the workflow stops if the repository is private.
+2. Give the workflow access to npm in one of these ways:
+   - Add the repository secret `NPM_TOKEN`: a granular npm access token that can publish packages of the scope `@bitbindle`.
+   - Set up npm trusted publishing for the package, for the repository `BitBindle/prosemirror-view` and the workflow `publish.yml`. npm accepts this only for a package that exists, so the first release needs `NPM_TOKEN`. Then remove the secret.
+
+## Update to a new upstream version
+
+1. Run `git fetch upstream --tags`.
+2. Merge the upstream tag into `main`, for example `git merge 1.45.0`. Do not rebase `main`: the release tags point to its commits.
+3. Fix the conflicts, run `npm install`, and run `npm test`.
+4. Open a pull request.
