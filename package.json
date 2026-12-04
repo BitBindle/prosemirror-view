@@ -1,7 +1,7 @@
 {
-  "name": "prosemirror-view",
+  "name": "@bitbindle/prosemirror-view",
   "version": "1.44.1",
-  "description": "ProseMirror's view component",
+  "description": "ProseMirror's view component (BitBindle fork)",
   "type": "module",
   "main": "dist/index.cjs",
   "module": "dist/index.js",
@@ -25,7 +25,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://code.haverbeke.berlin/prosemirror/prosemirror-view.git"
+    "url": "git+https://github.com/BitBindle/prosemirror-view.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "dependencies": {
     "prosemirror-model": "^1.25.12",
@@ -33,11 +37,20 @@
     "prosemirror-transform": "^1.1.0"
   },
   "devDependencies": {
-    "@prosemirror/buildhelper": "^0.1.5",
-    "prosemirror-test-builder": "^1.0.0"
+    "@marijn/testtool": "0.1.3",
+    "@playwright/test": "1.65.1",
+    "@prosemirror/buildhelper": "0.1.8",
+    "ist": "1.1.7",
+    "prosemirror-test-builder": "1.1.1",
+    "prosemirror-view": "file:."
   },
   "scripts": {
-    "test": "pm-runtests",
+    "test": "node test/run-browser-tests.cjs",
     "prepare": "pm-buildhelper src/index.ts"
+  },
+  "overrides": {
+    "mocha": {
+      "serialize-javascript": "7.1.4"
+    }
   }
 }
