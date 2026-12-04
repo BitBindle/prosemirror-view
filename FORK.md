@@ -41,12 +41,10 @@ A release version does not match the upstream release with the same number. The 
 1. Merge the changes into `main`.
 2. In the Actions tab, run the workflow "Publish" on `main`.
 
-The workflow runs these steps:
+The workflow has two jobs:
 
-1. It runs the tests.
-2. It computes the version.
-3. It publishes the package to npm with provenance.
-4. It creates the GitHub release `v<version>` for the commit, with release notes that GitHub generates from the merged pull requests.
+1. The job `build` installs the dependencies, runs the tests, computes the version and packs the package. It has no token that can publish or write.
+2. The job `publish` installs nothing. It publishes the packed file to npm with provenance, and it creates the GitHub release `v<version>` for the commit, with release notes that GitHub generates from the merged pull requests.
 
 The workflow does not commit the version. The tag of the release marks the commit that the package was built from.
 

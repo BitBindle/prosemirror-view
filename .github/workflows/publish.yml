@@ -1,6 +1,10 @@
 # Publishes the next patch version of @bitbindle/prosemirror-view to npm, with provenance, and creates the GitHub
 # release v<version> with generated release notes. A person starts it from the Actions tab. FORK.md describes the
 # versions and the setup.
+#
+# The job build installs the dependencies, runs their scripts and the tests, and packs the package. It has no token
+# that can publish or write. The job publish installs nothing and runs no code of a dependency: it publishes the packed
+# file with the OIDC token and creates the release.
 name: Publish
 
 on:
@@ -14,13 +18,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: write # create the tag and the release
-      id-token: write # npm provenance and npm trusted publishing
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      upstream: ${{ steps.version.outputs.upstream }}
+      node: ${{ steps.version.outputs.node }}
     steps:
       - name: Check that the repository is public
         if: github.event.repository.private
@@ -34,7 +41,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          registry-url: https://registry.npmjs.org
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
@@ -49,22 +55,53 @@ jobs:
           upstream="$(node -p 'require("./package.json").version')"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+          echo "node=$(cat .node-version)" >> "$GITHUB_OUTPUT"
           echo "Version $version, based on upstream $upstream."
+
+      - name: Pack the package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm version "$VERSION" --no-git-tag-version
+          mkdir "$RUNNER_TEMP/package"
+          npm pack --pack-destination "$RUNNER_TEMP/package"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read # download the package of the job build
+      contents: write # create the tag and the release
+      id-token: write # npm provenance and npm trusted publishing
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.build.outputs.node }}
+          registry-url: https://registry.npmjs.org
+      - name: Download the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name package --dir "$RUNNER_TEMP/package"
 
       - name: Publish to npm
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
           # With npm trusted publishing set up for this workflow, npm uses the OIDC token and NPM_TOKEN can be empty.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          npm version "$VERSION" --no-git-tag-version
-          npm publish --provenance --access public
+        run: npm publish "$RUNNER_TEMP/package/bitbindle-prosemirror-view-$VERSION.tgz" --provenance --access public
 
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          UPSTREAM: ${{ steps.version.outputs.upstream }}
+          VERSION: ${{ needs.build.outputs.version }}
+          UPSTREAM: ${{ needs.build.outputs.upstream }}
         run: |
           gh release create "v$VERSION" \
             --repo "$GITHUB_REPOSITORY" \
