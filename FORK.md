@@ -16,16 +16,19 @@ The license is MIT, as upstream (`LICENSE`).
 | --- | --- |
 | "Publish the fork as @bitbindle/prosemirror-view" | The package name, the repository URL, a lockfile, and a test runner for the Chromium of Playwright. |
 | "Only scan inline decorations in DecorationSet.forChild" | `forChild` reads only the inline decorations of a set. A set with many node decorations on top-level nodes made each redraw cost (top-level nodes) x (node decorations). |
+| "Run the browser tests in Firefox too" | The test runner runs the tests in Chromium or in Firefox, and gives the tests a native key press. The workflows run both browsers. |
+| "Set the cursor after an uneditable node with a range in Firefox" | In Firefox, an arrow key after an uneditable inline node, for example a widget, moves the cursor again. Upstream 1.43.0 (commit `e7ec195`) removed this code of 1.42.9. |
 
 ## Build and test
 
 1. Run `npm ci`. The script `prepare` builds `dist/` and `test/*.js`.
-2. Run `npx playwright install chromium` once.
-3. Run `npm test`.
+2. Run `npx playwright install chromium firefox` once.
+3. Run `npm test` for Chromium, and `TEST_BROWSER=firefox npm test` for Firefox.
 
-`test/run-browser-tests.cjs` runs the upstream browser tests in the Chromium of Playwright.
+`test/run-browser-tests.cjs` runs the upstream browser tests in the Chromium or the Firefox of Playwright.
+It defines `window.pressKey`, which sends a native key press with the keyboard of Playwright. A test that needs a native key press calls it. Under pm-runtests of upstream, the function does not exist, and such a test returns without a check.
 Its list `knownFailures` names upstream tests that also fail on the upstream source. The runner reports them, but they do not fail the run.
-The workflow `ci.yml` runs the tests for each pull request and each push to `main`.
+The workflow `ci.yml` runs the tests in both browsers for each pull request and each push to `main`.
 
 ## Versions
 

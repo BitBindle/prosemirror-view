@@ -353,6 +353,18 @@ function setSelection(
     }
   }
 
+  if (brKludge && browser.gecko) {
+    // Firefox doesn't properly move the cursor out of a position
+    // set with Selection.collapse after an uneditable node, so set
+    // the selection with a range instead.
+    let range = document.createRange()
+    range.setEnd(headDOM.node, headDOM.offset)
+    range.setStart(anchorDOM.node, anchorDOM.offset)
+    domSel.removeAllRanges()
+    domSel.addRange(range)
+    return
+  }
+
   writeSelection(domSel, {
     focusNode: headDOM.node, focusOffset: headDOM.offset,
     anchorNode: anchorDOM.node, anchorOffset: anchorDOM.offset
