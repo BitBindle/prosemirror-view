@@ -17,6 +17,7 @@ The license is MIT, as upstream (`LICENSE`).
 | "Publish the fork as @bitbindle/prosemirror-view" | The package name, the repository URL, a lockfile, and a test runner for the Chromium of Playwright. |
 | "Only scan inline decorations in DecorationSet.forChild" | `forChild` reads only the inline decorations of a set. A set with many node decorations on top-level nodes made each redraw cost (top-level nodes) x (node decorations). |
 | "Run the browser tests in Firefox too" | The test runner runs the tests in Chromium or in Firefox, and gives the tests a native key press. The workflows run both browsers. |
+| "Set the cursor after an uneditable node with a range in Firefox" | In Firefox, an arrow key after an uneditable inline node, for example a widget, moves the cursor again. Upstream 1.43.0 (commit `e7ec195`) removed this code of 1.42.9. |
 
 ## Build and test
 

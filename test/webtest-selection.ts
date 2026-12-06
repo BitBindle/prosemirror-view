@@ -384,4 +384,28 @@ describe("EditorView", () => {
     flush(view)
     ist(view.state.selection instanceof NodeSelection)
   })
+
+  it("moves the cursor across an uneditable widget with the arrow keys", async () => {
+    // Selection.modify does not show the problem, so this test needs a native key press. It runs only when the test
+    // runner defines window.pressKey to send one.
+    let pressKey: ((key: string) => Promise<void>) | undefined = (window as any).pressKey
+    if (!pressKey) return
+    let widget = () => {
+      let dom = document.createElement("span")
+      dom.contentEditable = "false"
+      dom.style.cssText = "display: inline-block; width: 1px; margin-right: -1px; height: 1em"
+      dom.appendChild(document.createElement("span"))
+      return dom
+    }
+    let view = requireFocus(tempEditor({
+      doc: doc(p("foobar")),
+      decorations: state => DecorationSet.create(state.doc, [Decoration.widget(4, widget, {side: -1})])
+    }))
+    setSel(view, 3)
+    for (let pos = 4; pos <= 6; pos++) {
+      await pressKey("ArrowRight")
+      await new Promise(r => setTimeout(r, 50))
+      ist(view.state.selection.head, pos)
+    }
+  })
 })
