@@ -1,4 +1,4 @@
-# Builds the package and runs the browser tests for each pull request and each push to main.
+# Builds the package and runs the browser tests in Chromium and in Firefox for each pull request and each push to main.
 name: CI
 
 on:
@@ -17,6 +17,12 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    env:
+      TEST_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,5 +33,6 @@ jobs:
           cache: npm
       # npm ci runs the script prepare, which builds dist/ and test/*.js.
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
+      # --only-shell applies only to Chromium.
+      - run: npx playwright install --with-deps --only-shell "$TEST_BROWSER"
       - run: npm test

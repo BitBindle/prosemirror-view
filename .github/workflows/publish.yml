@@ -43,8 +43,11 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --with-deps --only-shell chromium firefox
       - run: npm test
+      - run: npm test
+        env:
+          TEST_BROWSER: firefox
 
       - name: Compute the version
         id: version
